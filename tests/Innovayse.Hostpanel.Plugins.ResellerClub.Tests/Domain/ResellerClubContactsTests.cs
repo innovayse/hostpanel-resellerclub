@@ -1,0 +1,56 @@
+using Innovayse.Hostpanel.Plugins.ResellerClub.Domain;
+using Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Support;
+
+namespace Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Domain;
+
+/// <summary>The rules about registrant contacts.</summary>
+public sealed class ResellerClubContactsTests
+{
+    /// <summary>The sample contact is complete.</summary>
+    [Fact]
+    public void IsComplete_AcceptsTheSampleContact()
+    {
+        Assert.True(ResellerClubContacts.IsComplete(FakeResellerClub.SampleContact()));
+    }
+
+    /// <summary>A missing detail, a country that is not a two letter code and a phone number that is not in registry form each make a contact incomplete.</summary>
+    [Fact]
+    public void IsComplete_RejectsWhatCannotBeStored()
+    {
+        var contact = FakeResellerClub.SampleContact();
+
+        Assert.False(ResellerClubContacts.IsComplete(contact with { LastName = " " }));
+        Assert.False(ResellerClubContacts.IsComplete(contact with { Email = "no-at-sign" }));
+        Assert.False(ResellerClubContacts.IsComplete(contact with { State = string.Empty }));
+        Assert.False(ResellerClubContacts.IsComplete(contact with { Country = "USA" }));
+        Assert.False(ResellerClubContacts.IsComplete(contact with { Phone = "+1 555 0100" }));
+    }
+
+    /// <summary>Two contacts are the same when only case, white space, an empty organization or the placeholder organization differ.</summary>
+    [Fact]
+    public void AreSame_IgnoresCaseWhitespaceAndThePlaceholderOrganization()
+    {
+        var contact = FakeResellerClub.SampleContact();
+        var other = contact with { FirstName = " ADA ", Organization = ResellerClubContacts.NoCompany, Address2 = string.Empty, City = "example city" };
+
+        Assert.True(ResellerClubContacts.AreSame(contact, other));
+    }
+
+    /// <summary>A change of any detail, including the phone number, makes the contacts differ.</summary>
+    [Fact]
+    public void AreSame_NoticesARealChange()
+    {
+        var contact = FakeResellerClub.SampleContact();
+
+        Assert.False(ResellerClubContacts.AreSame(contact, contact with { Phone = "+1.5550101" }));
+        Assert.False(ResellerClubContacts.AreSame(contact, contact with { Organization = "Example Ltd" }));
+        Assert.False(ResellerClubContacts.AreSame(contact, contact with { PostalCode = "11111" }));
+    }
+
+    /// <summary>The name is written as one field.</summary>
+    [Fact]
+    public void FullName_JoinsTheFirstAndLastName()
+    {
+        Assert.Equal("Ada Sample", ResellerClubContacts.FullName(FakeResellerClub.SampleContact()));
+    }
+}

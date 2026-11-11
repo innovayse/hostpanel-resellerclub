@@ -1,0 +1,145 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Manifest;
+using Hostpanel.Sdk.Plugins.Registrar;
+using Innovayse.Hostpanel.Plugins.ResellerClub.Application;
+
+namespace Innovayse.Hostpanel.Plugins.ResellerClub.Tests;
+
+/// <summary>The shipped <c>plugin.json</c>: it must read as the SDK's manifest and agree with the code.</summary>
+public class PluginManifestTests
+{
+    /// <summary>The setting keys the host turns into the registrar account of every call.</summary>
+    private static readonly string[] SettingKeys = ["account_name", "api_key", "api_url", "test_mode"];
+
+    /// <summary>Reads the manifest the way the SDK types describe it: camelCase names, enum names in any case.</summary>
+    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+    };
+
+    /// <summary>Loads the manifest copied next to the test assembly.</summary>
+    /// <returns>The manifest.</returns>
+    private static PluginManifest Load()
+    {
+        var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "plugin.json"));
+        return JsonSerializer.Deserialize<PluginManifest>(text, Options) ?? throw new InvalidOperationException("The manifest is empty.");
+    }
+
+    /// <summary>The manifest declares version 2, a registrar plugin, and the id the plugin uses.</summary>
+    [Fact]
+    public void Manifest_DeclaresAV2RegistrarPlugin()
+    {
+        var manifest = Load();
+
+        Assert.Equal(2, manifest.ManifestVersion);
+        Assert.Equal(PluginType.Registrar, manifest.Type);
+        Assert.Equal(ResellerClubRegistrar.PluginId, manifest.Id);
+        Assert.Matches("^[a-z0-9-]{1,64}$", manifest.Id);
+        Assert.Equal("Innovayse", manifest.Author);
+        Assert.True(manifest.ShowInIntegrations);
+    }
+
+    /// <summary>The manifest lists exactly the capabilities the class implements: the registrar operations, and none of the optional interfaces the plugin leaves out.</summary>
+    [Fact]
+    public void Manifest_CapabilitiesAgreeWithTheInterfaces()
+    {
+        var capabilities = Load().Capabilities.ToArray();
+        var type = typeof(ResellerClubRegistrar);
+
+        Assert.Equal(new[] { PluginCapabilities.RegistrarOperations }, capabilities);
+        Assert.True(typeof(IRegistrarOperationsPlugin).IsAssignableFrom(type));
+        Assert.False(typeof(IRegistrarEmailForwardingPlugin).IsAssignableFrom(type));
+        Assert.False(typeof(IRegistrarDnsManagementPlugin).IsAssignableFrom(type));
+        Assert.False(typeof(IRegistrarWhoisPlugin).IsAssignableFrom(type));
+    }
+
+    /// <summary>The entry point names the registrar class.</summary>
+    [Fact]
+    public void Manifest_EntryPointIsTheRegistrar()
+    {
+        var type = typeof(ResellerClubRegistrar).Assembly.GetType(Load().EntryPoint);
+
+        Assert.Equal(typeof(ResellerClubRegistrar), type);
+    }
+
+    /// <summary>The plugin compiles against the SDK major the host requires, and carries no copy of it.</summary>
+    [Fact]
+    public void Plugin_IsBuiltAgainstSdkThree()
+    {
+        var sdk = typeof(ResellerClubRegistrar).Assembly.GetReferencedAssemblies().Single(name => name.Name == "Hostpanel.Sdk");
+
+        Assert.Equal(3, sdk.Version?.Major);
+    }
+
+    /// <summary>The manifest version equals the assembly version, so a release cannot ship a stale manifest.</summary>
+    [Fact]
+    public void Manifest_VersionMatchesTheAssembly()
+    {
+        var assemblyVersion = typeof(ResellerClubRegistrar).Assembly.GetName().Version;
+
+        Assert.NotNull(assemblyVersion);
+        Assert.Equal(Version.Parse(Load().Version), new Version(assemblyVersion.Major, assemblyVersion.Minor, assemblyVersion.Build));
+    }
+
+    /// <summary>The settings are typed: the id is required text, the key is a required secret, the address is an optional url and the test switch a boolean.</summary>
+    [Fact]
+    public void Manifest_DeclaresTypedSettings()
+    {
+        var settings = Load().GetSettings().ToDictionary(setting => setting.Key);
+
+        Assert.Equal(SettingKeys.Order(StringComparer.Ordinal), settings.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(PluginSettingType.Text, settings["account_name"].Type);
+        Assert.True(settings["account_name"].Required);
+        Assert.Equal(PluginSettingType.Secret, settings["api_key"].Type);
+        Assert.True(settings["api_key"].Required);
+        Assert.Equal(PluginSettingType.Url, settings["api_url"].Type);
+        Assert.False(settings["api_url"].Required);
+        Assert.Equal(PluginSettingType.Boolean, settings["test_mode"].Type);
+        Assert.Equal("false", settings["test_mode"].Default);
+    }
+
+    /// <summary>English, Russian and Armenian define the same keys, none of them empty.</summary>
+    [Fact]
+    public void Manifest_DefinesTheSameTextKeysInEveryLanguage()
+    {
+        var locales = Load().Locales;
+
+        Assert.Equal(new[] { "en", "hy", "ru" }, locales.Keys.OrderBy(key => key, StringComparer.Ordinal).ToArray());
+        foreach (var (name, texts) in locales)
+        {
+            Assert.Equal(
+                locales["en"].Keys.OrderBy(key => key, StringComparer.Ordinal).ToArray(),
+                texts.Keys.OrderBy(key => key, StringComparer.Ordinal).ToArray());
+            Assert.All(texts.Values, text => Assert.False(string.IsNullOrWhiteSpace(text), $"A text of locale {name} is empty."));
+        }
+    }
+
+    /// <summary>Every label and description of a setting is a text key that exists in the English locale.</summary>
+    [Fact]
+    public void Manifest_SettingTextsAreKeysOfTheEnglishLocale()
+    {
+        var manifest = Load();
+
+        foreach (var setting in manifest.GetSettings())
+        {
+            Assert.Contains(setting.Label, manifest.Locales["en"].Keys);
+            Assert.NotNull(setting.Description);
+            Assert.Contains(setting.Description, manifest.Locales["en"].Keys);
+        }
+    }
+
+    /// <summary>
+    /// The manifest names no icon file: the vendor publishes its logo only as a raster image, and an SVG icon may not embed
+    /// one, so the card falls back to the colour block, which must be a hex colour.
+    /// </summary>
+    [Fact]
+    public void Manifest_HasAHexColourAndNoIconFile()
+    {
+        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "plugin.json")));
+
+        Assert.False(manifest.RootElement.TryGetProperty("icon", out _));
+        Assert.Matches("^#[0-9a-fA-F]{6}$", manifest.RootElement.GetProperty("color").GetString() ?? string.Empty);
+    }
+}

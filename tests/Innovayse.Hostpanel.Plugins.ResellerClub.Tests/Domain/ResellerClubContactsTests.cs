@@ -13,7 +13,10 @@ public sealed class ResellerClubContactsTests
         Assert.True(ResellerClubContacts.IsComplete(FakeResellerClub.SampleContact()));
     }
 
-    /// <summary>A missing detail, a country that is not a two letter code and a phone number that is not in registry form each make a contact incomplete.</summary>
+    /// <summary>
+    /// A missing detail, a country that is not a two letter code and a phone number that is not in registry form each
+    /// make a contact incomplete.
+    /// </summary>
     [Fact]
     public void IsComplete_RejectsWhatCannotBeStored()
     {
@@ -26,12 +29,21 @@ public sealed class ResellerClubContactsTests
         Assert.False(ResellerClubContacts.IsComplete(contact with { Phone = "+1 555 0100" }));
     }
 
-    /// <summary>Two contacts are the same when only case, white space, an empty organization or the placeholder organization differ.</summary>
+    /// <summary>
+    /// Two contacts are the same when only case, white space, an empty organization or the placeholder organization
+    /// differ.
+    /// </summary>
     [Fact]
     public void AreSame_IgnoresCaseWhitespaceAndThePlaceholderOrganization()
     {
         var contact = FakeResellerClub.SampleContact();
-        var other = contact with { FirstName = " ADA ", Organization = ResellerClubContacts.NoCompany, Address2 = string.Empty, City = "example city" };
+        var other = contact with
+        {
+            FirstName = " ADA ",
+            Organization = ResellerClubContacts.NoCompany,
+            Address2 = string.Empty,
+            City = "example city",
+        };
 
         Assert.True(ResellerClubContacts.AreSame(contact, other));
     }

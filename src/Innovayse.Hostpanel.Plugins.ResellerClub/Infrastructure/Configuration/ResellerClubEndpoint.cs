@@ -3,8 +3,10 @@ using Hostpanel.Sdk.Plugins.Registrar;
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Configuration;
 
 /// <summary>
-/// Where the ResellerClub API answers and the credentials every call is signed with. The reseller id and the API key travel
-/// in the form body of every call, never in an address, so neither is written to a proxy or an access log. Neither appears in
+/// Where the ResellerClub API answers and the credentials every call is signed with. The reseller id and the API key
+/// travel
+/// in the form body of every call, never in an address, so neither is written to a proxy or an access log. Neither
+/// appears in
 /// <see cref="ToString"/>.
 /// </summary>
 internal sealed class ResellerClubEndpoint
@@ -15,7 +17,10 @@ internal sealed class ResellerClubEndpoint
     /// <summary>The address of the test API, which moves no money.</summary>
     public const string TestAddress = "https://test.httpapi.com/api/";
 
-    /// <summary>The character an API address ends with, so a relative path is appended to it and does not replace its last segment.</summary>
+    /// <summary>
+    /// The character an API address ends with, so a relative path is appended to it and does not replace its last
+    /// segment.
+    /// </summary>
     private const char PathSeparator = '/';
 
     /// <summary>The reseller's id.</summary>
@@ -39,8 +44,12 @@ internal sealed class ResellerClubEndpoint
     public Uri BaseAddress { get; }
 
     /// <summary>Builds the endpoint of the account the host saved.</summary>
-    /// <param name="connection">The saved account: the reseller id, the API key, an optional address and the test switch.</param>
-    /// <returns>The endpoint, or <see langword="null"/> when the id or the key is missing or the saved address cannot be used.</returns>
+    /// <param name="connection">
+    /// The saved account: the reseller id, the API key, an optional address and the test switch.
+    /// </param>
+    /// <returns>
+    /// The endpoint, or <see langword="null"/> when the id or the key is missing or the saved address cannot be used.
+    /// </returns>
     public static ResellerClubEndpoint? TryCreate(RegistrarConnection connection)
     {
         if (string.IsNullOrWhiteSpace(connection.AccountName) || string.IsNullOrWhiteSpace(connection.ApiKey))
@@ -87,7 +96,9 @@ internal sealed class ResellerClubEndpoint
         return signed;
     }
 
-    /// <summary>Describes the endpoint without its credentials, so a log line or a failed assertion cannot leak them.</summary>
+    /// <summary>
+    /// Describes the endpoint without its credentials, so a log line or a failed assertion cannot leak them.
+    /// </summary>
     /// <returns>The description.</returns>
     public override string ToString()
     {

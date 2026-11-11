@@ -4,7 +4,8 @@ using Innovayse.Hostpanel.Plugins.ResellerClub.Application;
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Architecture;
 
 /// <summary>
-/// Pins the layer rules of the plugin: Domain depends on nothing of ours, Application depends on Domain and its own ports,
+/// Pins the layer rules of the plugin: Domain depends on nothing of ours, Application depends on Domain and its own
+/// ports,
 /// and only Infrastructure knows the outside world. The one exception is the entry point, which composes the layers.
 /// The check reads the signatures and local variables of every member through reflection, private ones included.
 /// </summary>
@@ -15,7 +16,11 @@ public class LayerDependencyTests
 
     /// <summary>The members the reflection walk looks at: everything declared on the type itself.</summary>
     private const BindingFlags AllMembers =
-        BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        BindingFlags.Public
+        | BindingFlags.NonPublic
+        | BindingFlags.Instance
+        | BindingFlags.Static
+        | BindingFlags.DeclaredOnly;
 
     /// <summary>The plugin assembly.</summary>
     private static readonly Assembly PluginAssembly = typeof(ResellerClubRegistrar).Assembly;
@@ -42,7 +47,9 @@ public class LayerDependencyTests
         Assert.Empty(offences);
     }
 
-    /// <summary>Application talks to the outside only through its ports; the entry point alone composes Infrastructure.</summary>
+    /// <summary>
+    /// Application talks to the outside only through its ports; the entry point alone composes Infrastructure.
+    /// </summary>
     [Fact]
     public void Application_DoesNotReferenceInfrastructure_ExceptTheEntryPoint()
     {
@@ -73,7 +80,9 @@ public class LayerDependencyTests
         Assert.NotEmpty(TypesIn(layer));
     }
 
-    /// <summary>No type of the plugin sits outside the three layer folders (types the compiler embeds are not the plugin's).</summary>
+    /// <summary>
+    /// No type of the plugin sits outside the three layer folders (types the compiler embeds are not the plugin's).
+    /// </summary>
     [Fact]
     public void EveryType_LivesInALayer()
     {
@@ -147,7 +156,10 @@ public class LayerDependencyTests
         return offences.Distinct().ToList();
     }
 
-    /// <summary>Collects the types a type mentions: base type, interfaces, fields, properties, method and constructor signatures and locals.</summary>
+    /// <summary>
+    /// Collects the types a type mentions: base type, interfaces, fields, properties, method and constructor signatures
+    /// and locals.
+    /// </summary>
     /// <param name="type">The type.</param>
     /// <returns>The mentioned types, generic arguments and element types unwrapped.</returns>
     private static IEnumerable<Type> ReferencedTypes(Type type)

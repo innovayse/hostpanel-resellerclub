@@ -3,7 +3,9 @@ using Innovayse.Hostpanel.Plugins.ResellerClub.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Domain;
 
-/// <summary>How ResellerClub answered a call that returns a value: the value, nothing under that name, or a refusal.</summary>
+/// <summary>
+/// How ResellerClub answered a call that returns a value: the value, nothing under that name, or a refusal.
+/// </summary>
 /// <typeparam name="T">The kind of value a successful answer carries.</typeparam>
 public sealed class ResellerClubResult<T> : ResellerClubAnswer
 {
@@ -21,7 +23,9 @@ public sealed class ResellerClubResult<T> : ResellerClubAnswer
     }
 
     /// <summary>Gets the value of a successful answer.</summary>
-    /// <exception cref="InvalidOperationException">The answer is not <see cref="ResellerClubOutcome.Ok"/> and has no value.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The answer is not <see cref="ResellerClubOutcome.Ok"/> and has no value.
+    /// </exception>
     public T Value
     {
         get
@@ -58,10 +62,15 @@ public sealed class ResellerClubResult<T> : ResellerClubAnswer
         return new ResellerClubResult<T>(ResellerClubOutcome.Refused, default, reason);
     }
 
-    /// <summary>Carries the failure of one answer over to a result of another type, so a chain of calls stops at the first failure.</summary>
+    /// <summary>
+    /// Carries the failure of one answer over to a result of another type, so a chain of calls stops at the first
+    /// failure.
+    /// </summary>
     /// <param name="failed">The answer that did not succeed.</param>
     /// <returns>A result with the same outcome and refusal.</returns>
-    /// <exception cref="InvalidOperationException"><paramref name="failed"/> succeeded, so there is no failure to carry.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// <paramref name="failed"/> succeeded, so there is no failure to carry.
+    /// </exception>
     public static ResellerClubResult<T> Unfinished(ResellerClubAnswer failed)
     {
         if (failed.Outcome == ResellerClubOutcome.NotFound)

@@ -5,7 +5,10 @@ using Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Application;
 
-/// <summary>The operations on a domain the account holds: nameservers, switches, the authorization code, the contact and the DNS records.</summary>
+/// <summary>
+/// The operations on a domain the account holds: nameservers, switches, the authorization code, the contact and the DNS
+/// records.
+/// </summary>
 public sealed class ResellerClubManagementTests
 {
     /// <summary>Gets the harness the test runs on.</summary>
@@ -24,7 +27,11 @@ public sealed class ResellerClubManagementTests
     /// <param name="value">The value.</param>
     /// <param name="priority">The priority, or <see langword="null"/>.</param>
     /// <returns>The record, without an id.</returns>
-    private static RegistrarDnsRecord Record(RegistrarDnsRecordType type, string host, string value, int? priority = null)
+    private static RegistrarDnsRecord Record(
+        RegistrarDnsRecordType type,
+        string host,
+        string value,
+        int? priority = null)
     {
         return new RegistrarDnsRecord(null, type, host, value, 300, priority);
     }
@@ -37,7 +44,10 @@ public sealed class ResellerClubManagementTests
         domain.Nameservers = ["ns1.example.test", "ns2.example.test"];
 
         var result = await Harness.Plugin.SetNameserversAsync(
-            new RegistrarNameserversContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), ["NS1.Example.Test.", "ns2.example.test"]),
+            new RegistrarNameserversContext(
+                RegistrarHarness.Connection(),
+                RegistrarHarness.Domain(domain),
+                ["NS1.Example.Test.", "ns2.example.test"]),
             CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
@@ -51,8 +61,15 @@ public sealed class ResellerClubManagementTests
         var domain = Held();
         var connection = RegistrarHarness.Connection();
 
-        var bad = await Harness.Plugin.SetNameserversAsync(new RegistrarNameserversContext(connection, RegistrarHarness.Domain(domain), ["ns1.example.test", "not a host"]), CancellationToken.None);
-        var none = await Harness.Plugin.SetNameserversAsync(new RegistrarNameserversContext(connection, RegistrarHarness.Domain(domain), []), CancellationToken.None);
+        var bad = await Harness.Plugin.SetNameserversAsync(
+            new RegistrarNameserversContext(
+                connection,
+                RegistrarHarness.Domain(domain),
+                ["ns1.example.test", "not a host"]),
+            CancellationToken.None);
+        var none = await Harness.Plugin.SetNameserversAsync(
+            new RegistrarNameserversContext(connection, RegistrarHarness.Domain(domain), []),
+            CancellationToken.None);
 
         Assert.Equal(RegistrarRefusalReason.NameserverInvalid, bad.Reason);
         Assert.Equal(RegistrarRefusalReason.NameserverInvalid, none.Reason);
@@ -78,11 +95,15 @@ public sealed class ResellerClubManagementTests
     {
         var domain = Held();
         Harness.Fake.Interceptor = request => request.Path == "domains/details.json"
-            ? FakeResellerClub.Reply(HttpStatusCode.OK, $$"""{"orderid":"{{domain.OrderId}}","domainname":"{{domain.Name}}","currentstatus":"Active"}""")
+            ? FakeResellerClub.Reply(
+                HttpStatusCode.OK,
+                $$"""{"orderid":"{{domain.OrderId}}","domainname":"{{domain.Name}}","currentstatus":"Active"}""")
             : null;
 
         await Assert.ThrowsAsync<InvalidOperationException>(
-            () => Harness.Plugin.SetAutoRenewAsync(new RegistrarFlagContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), true), CancellationToken.None));
+            () => Harness.Plugin.SetAutoRenewAsync(
+                new RegistrarFlagContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), true),
+                CancellationToken.None));
     }
 
     /// <summary>A details answer about another order than the one asked for is not used.</summary>
@@ -91,10 +112,13 @@ public sealed class ResellerClubManagementTests
     {
         var domain = Held();
         Harness.Fake.Interceptor = request => request.Path == "domains/details.json"
-            ? FakeResellerClub.Reply(HttpStatusCode.OK, """{"orderid":"1","domainname":"other.example.test","currentstatus":"Active"}""")
+            ? FakeResellerClub.Reply(
+                HttpStatusCode.OK,
+                """{"orderid":"1","domainname":"other.example.test","currentstatus":"Active"}""")
             : null;
 
-        await Assert.ThrowsAnyAsync<Exception>(() => Harness.Plugin.GetContactAsync(RegistrarHarness.DomainContext(domain), CancellationToken.None));
+        await Assert.ThrowsAnyAsync<Exception>(
+            () => Harness.Plugin.GetContactAsync(RegistrarHarness.DomainContext(domain), CancellationToken.None));
     }
 
     /// <summary>The authorization code is read from the registrar and prints masked.</summary>
@@ -103,7 +127,9 @@ public sealed class ResellerClubManagementTests
     {
         var domain = Held();
 
-        var result = await Harness.Plugin.GetEppCodeAsync(RegistrarHarness.DomainContext(domain), CancellationToken.None);
+        var result = await Harness.Plugin.GetEppCodeAsync(
+            RegistrarHarness.DomainContext(domain),
+            CancellationToken.None);
 
         Assert.Equal(domain.Secret, result.Value?.Code);
         RegistrarContract.AssertHidesSecrets(result, domain.Secret);
@@ -116,7 +142,9 @@ public sealed class ResellerClubManagementTests
         var domain = Held();
         domain.Secret = string.Empty;
 
-        var result = await Harness.Plugin.GetEppCodeAsync(RegistrarHarness.DomainContext(domain), CancellationToken.None);
+        var result = await Harness.Plugin.GetEppCodeAsync(
+            RegistrarHarness.DomainContext(domain),
+            CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.NotSupported, result.Outcome);
     }
@@ -127,7 +155,9 @@ public sealed class ResellerClubManagementTests
     {
         var domain = Held();
 
-        var result = await Harness.Plugin.GetContactAsync(RegistrarHarness.DomainContext(domain), CancellationToken.None);
+        var result = await Harness.Plugin.GetContactAsync(
+            RegistrarHarness.DomainContext(domain),
+            CancellationToken.None);
 
         var contact = result.Value;
         Assert.NotNull(contact);
@@ -138,14 +168,24 @@ public sealed class ResellerClubManagementTests
         RegistrarContract.AssertHidesSecrets(result, "owner@example.test", "1 Example Street");
     }
 
-    /// <summary>A contact change sends the name as one field, the country in capitals and the phone number split in two.</summary>
+    /// <summary>
+    /// A contact change sends the name as one field, the country in capitals and the phone number split in two.
+    /// </summary>
     [Fact]
     public async Task SetContact_SendsTheContactInRegistrarShape()
     {
         var domain = Held();
-        var contact = FakeResellerClub.SampleContact() with { FirstName = "Grace", Country = "gb", Phone = "+44.2079460000", Organization = "Example Ltd" };
+        var contact = FakeResellerClub.SampleContact() with
+        {
+            FirstName = "Grace",
+            Country = "gb",
+            Phone = "+44.2079460000",
+            Organization = "Example Ltd",
+        };
 
-        var result = await Harness.Plugin.SetContactAsync(new RegistrarContactContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), contact), CancellationToken.None);
+        var result = await Harness.Plugin.SetContactAsync(
+            new RegistrarContactContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), contact),
+            CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
         var stored = Harness.Fake.ContactOf(domain.ContactId);
@@ -165,7 +205,10 @@ public sealed class ResellerClubManagementTests
         var contacts = Harness.Fake.ContactCount;
 
         var result = await Harness.Plugin.SetContactAsync(
-            new RegistrarContactContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), FakeResellerClub.SampleContact()),
+            new RegistrarContactContext(
+                RegistrarHarness.Connection(),
+                RegistrarHarness.Domain(domain),
+                FakeResellerClub.SampleContact()),
             CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
@@ -179,14 +222,19 @@ public sealed class ResellerClubManagementTests
         var domain = Held();
 
         var result = await Harness.Plugin.SetContactAsync(
-            new RegistrarContactContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), FakeResellerClub.SampleContact() with { Country = "United States" }),
+            new RegistrarContactContext(
+                RegistrarHarness.Connection(),
+                RegistrarHarness.Domain(domain),
+                FakeResellerClub.SampleContact() with { Country = "United States" }),
             CancellationToken.None);
 
         Assert.Equal(RegistrarRefusalReason.ContactInvalid, result.Reason);
         Assert.Empty(Harness.Fake.Requests);
     }
 
-    /// <summary>The zone is read type by type and a record is listed with its host, value, time to live and priority.</summary>
+    /// <summary>
+    /// The zone is read type by type and a record is listed with its host, value, time to live and priority.
+    /// </summary>
     [Fact]
     public async Task GetDnsRecords_ListsEveryRecordOfEverySupportedType()
     {
@@ -194,12 +242,16 @@ public sealed class ResellerClubManagementTests
         domain.Zone.Add(new FakeDnsRecord("A", "@", "192.0.2.1", 300, null));
         domain.Zone.Add(new FakeDnsRecord("MX", "@", "mail.example.test", 600, 10));
 
-        var result = await Harness.Plugin.GetDnsRecordsAsync(RegistrarHarness.DomainContext(domain), CancellationToken.None);
+        var result = await Harness.Plugin.GetDnsRecordsAsync(
+            RegistrarHarness.DomainContext(domain),
+            CancellationToken.None);
 
         var records = result.Value;
         Assert.NotNull(records);
         Assert.Equal(2, records.Count);
-        Assert.Contains(records, record => record.Type == RegistrarDnsRecordType.Mx && record.Priority == 10 && record.Ttl == 600);
+        Assert.Contains(
+            records,
+            record => record.Type == RegistrarDnsRecordType.Mx && record.Priority == 10 && record.Ttl == 600);
     }
 
     /// <summary>A mail record is added with its priority, and one without a priority is refused.</summary>
@@ -209,8 +261,18 @@ public sealed class ResellerClubManagementTests
         var domain = Held();
         var connection = RegistrarHarness.Connection();
 
-        var bad = await Harness.Plugin.AddDnsRecordAsync(new RegistrarDnsRecordContext(connection, RegistrarHarness.Domain(domain), Record(RegistrarDnsRecordType.Mx, "@", "mail.example.test")), CancellationToken.None);
-        var good = await Harness.Plugin.AddDnsRecordAsync(new RegistrarDnsRecordContext(connection, RegistrarHarness.Domain(domain), Record(RegistrarDnsRecordType.Mx, "@", "mail.example.test", 10)), CancellationToken.None);
+        var bad = await Harness.Plugin.AddDnsRecordAsync(
+            new RegistrarDnsRecordContext(
+                connection,
+                RegistrarHarness.Domain(domain),
+                Record(RegistrarDnsRecordType.Mx, "@", "mail.example.test")),
+            CancellationToken.None);
+        var good = await Harness.Plugin.AddDnsRecordAsync(
+            new RegistrarDnsRecordContext(
+                connection,
+                RegistrarHarness.Domain(domain),
+                Record(RegistrarDnsRecordType.Mx, "@", "mail.example.test", 10)),
+            CancellationToken.None);
 
         Assert.Equal(RegistrarRefusalReason.DnsRecordInvalid, bad.Reason);
         Assert.Equal(PanelOperationOutcome.Succeeded, good.Outcome);
@@ -224,14 +286,19 @@ public sealed class ResellerClubManagementTests
         var domain = Held();
 
         var result = await Harness.Plugin.AddDnsRecordAsync(
-            new RegistrarDnsRecordContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), Record(RegistrarDnsRecordType.Srv, "_sip._tcp", "sip.example.test", 10)),
+            new RegistrarDnsRecordContext(
+                RegistrarHarness.Connection(),
+                RegistrarHarness.Domain(domain),
+                Record(RegistrarDnsRecordType.Srv, "_sip._tcp", "sip.example.test", 10)),
             CancellationToken.None);
 
         Assert.Equal(RegistrarRefusalReason.DnsRecordInvalid, result.Reason);
         Assert.Empty(domain.Zone);
     }
 
-    /// <summary>A change of the time to live alone is not supported, because no call to do it in place is known.</summary>
+    /// <summary>
+    /// A change of the time to live alone is not supported, because no call to do it in place is known.
+    /// </summary>
     [Fact]
     public async Task UpdateDnsRecord_OfTheTimeToLiveOnly_IsNotSupported()
     {
@@ -240,7 +307,11 @@ public sealed class ResellerClubManagementTests
         var current = Record(RegistrarDnsRecordType.A, "@", "192.0.2.1");
 
         var result = await Harness.Plugin.UpdateDnsRecordAsync(
-            new RegistrarDnsRecordUpdateContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), current, current with { Ttl = 900 }),
+            new RegistrarDnsRecordUpdateContext(
+                RegistrarHarness.Connection(),
+                RegistrarHarness.Domain(domain),
+                current,
+                current with { Ttl = 900 }),
             CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.NotSupported, result.Outcome);
@@ -255,21 +326,32 @@ public sealed class ResellerClubManagementTests
         var current = Record(RegistrarDnsRecordType.A, "www", "192.0.2.1");
 
         var result = await Harness.Plugin.UpdateDnsRecordAsync(
-            new RegistrarDnsRecordUpdateContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), current, current with { Value = "192.0.2.9" }),
+            new RegistrarDnsRecordUpdateContext(
+                RegistrarHarness.Connection(),
+                RegistrarHarness.Domain(domain),
+                current,
+                current with { Value = "192.0.2.9" }),
             CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.NotFound, result.Outcome);
     }
 
-    /// <summary>The operations ResellerClub has no reliable call for answer not supported without any request, and the optional interfaces are not implemented.</summary>
+    /// <summary>
+    /// The operations ResellerClub has no reliable call for answer not supported without any request, and the optional
+    /// interfaces are not implemented.
+    /// </summary>
     [Fact]
     public async Task UnavailableOperations_AreNotSupportedAndNotFaked()
     {
         var domain = Held();
         var requests = Harness.Fake.Requests.Count;
 
-        var cancel = await Harness.Plugin.CancelTransferAsync(RegistrarHarness.DomainContext(domain), CancellationToken.None);
-        var pricing = await Harness.Plugin.GetTldPricingAsync(new RegistrarPricingContext(RegistrarHarness.Connection()), CancellationToken.None);
+        var cancel = await Harness.Plugin.CancelTransferAsync(
+            RegistrarHarness.DomainContext(domain),
+            CancellationToken.None);
+        var pricing = await Harness.Plugin.GetTldPricingAsync(
+            new RegistrarPricingContext(RegistrarHarness.Connection()),
+            CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.NotSupported, cancel.Outcome);
         Assert.Equal(PanelOperationOutcome.NotSupported, pricing.Outcome);
@@ -279,20 +361,38 @@ public sealed class ResellerClubManagementTests
         Assert.IsNotAssignableFrom<IRegistrarDnsManagementPlugin>(Harness.Plugin);
     }
 
-    /// <summary>No log line of a whole flow holds the API key, the reseller id, the authorization code or a contact detail.</summary>
+    /// <summary>
+    /// No log line of a whole flow holds the API key, the reseller id, the authorization code or a contact detail.
+    /// </summary>
     [Fact]
     public async Task Logs_NeverHoldASecret()
     {
         var domain = Held();
         await Harness.Plugin.RegisterAsync(RegistrarHarness.Register(), CancellationToken.None);
         await Harness.Plugin.GetEppCodeAsync(RegistrarHarness.DomainContext(domain), CancellationToken.None);
-        await Harness.Plugin.RenewAsync(new RegistrarRenewContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), 1, null), CancellationToken.None);
+        await Harness.Plugin.RenewAsync(
+            new RegistrarRenewContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), 1, null),
+            CancellationToken.None);
         Harness.Fake.Balance = 0m;
-        await Harness.Plugin.RenewAsync(new RegistrarRenewContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), 1, null), CancellationToken.None);
+        await Harness.Plugin.RenewAsync(
+            new RegistrarRenewContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), 1, null),
+            CancellationToken.None);
 
-        var secrets = new[] { FakeResellerClub.ApiKey, FakeResellerClub.UserId, domain.Secret, "owner@example.test", "1 Example Street" };
+        var secrets = new[]
+        {
+            FakeResellerClub.ApiKey,
+            FakeResellerClub.UserId,
+            domain.Secret,
+            "owner@example.test",
+            "1 Example Street",
+        };
         Assert.NotEmpty(Harness.Log.Lines);
-        Assert.All(Harness.Log.Lines, line => Assert.All(secrets, secret => Assert.DoesNotContain(secret, line, StringComparison.Ordinal)));
-        RegistrarContract.AssertHidesSecrets(RegistrarHarness.Connection(), FakeResellerClub.ApiKey, FakeResellerClub.UserId);
+        Assert.All(
+            Harness.Log.Lines,
+            line => Assert.All(secrets, secret => Assert.DoesNotContain(secret, line, StringComparison.Ordinal)));
+        RegistrarContract.AssertHidesSecrets(
+            RegistrarHarness.Connection(),
+            FakeResellerClub.ApiKey,
+            FakeResellerClub.UserId);
     }
 }

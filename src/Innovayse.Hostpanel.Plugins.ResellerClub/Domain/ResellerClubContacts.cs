@@ -3,12 +3,16 @@ using Hostpanel.Sdk.Plugins.Registrar;
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Domain;
 
 /// <summary>
-/// The rules about registrant contacts: which ones ResellerClub can be asked to store, how a name is written, and when two
-/// contacts are the same one. They live here so the registration, the contact change and the check "already applied" agree.
+/// The rules about registrant contacts: which ones ResellerClub can be asked to store, how a name is written, and when
+/// two
+/// contacts are the same one. They live here so the registration, the contact change and the check "already applied"
+/// agree.
 /// </summary>
 public static class ResellerClubContacts
 {
-    /// <summary>What ResellerClub is told for the organization of a private person, and what it may answer for one.</summary>
+    /// <summary>
+    /// What ResellerClub is told for the organization of a private person, and what it may answer for one.
+    /// </summary>
     public const string NoCompany = "Not Applicable";
 
     /// <summary>The length of an ISO 3166 country code.</summary>
@@ -20,7 +24,10 @@ public static class ResellerClubContacts
     /// <summary>The separator between the first and the last name.</summary>
     private const char NameSeparator = ' ';
 
-    /// <summary>Tells whether a contact has everything ResellerClub needs: a name, an address, a country code and a phone number in registry form.</summary>
+    /// <summary>
+    /// Tells whether a contact has everything ResellerClub needs: a name, an address, a country code and a phone number
+    /// in registry form.
+    /// </summary>
     /// <param name="contact">The contact as the host stores it.</param>
     /// <returns><see langword="true"/> when the contact can be sent to the registrar.</returns>
     public static bool IsComplete(RegistrarContact contact)
@@ -71,7 +78,9 @@ public static class ResellerClubContacts
         return text is not null && text.Trim().Length == CountryCodeLength && text.Trim().All(char.IsAsciiLetter);
     }
 
-    /// <summary>Gets the organization the way it is compared: an empty one and the registrar's placeholder are the same.</summary>
+    /// <summary>
+    /// Gets the organization the way it is compared: an empty one and the registrar's placeholder are the same.
+    /// </summary>
     /// <param name="contact">The contact.</param>
     /// <returns>The organization, or an empty text for a private person.</returns>
     private static string Company(RegistrarContact contact)
@@ -88,12 +97,17 @@ public static class ResellerClubContacts
         return ResellerClubPhone.TryParse(contact.Phone)?.Format() ?? contact.Phone;
     }
 
-    /// <summary>Compares two details, ignoring case and surrounding white space; a missing detail equals an empty one.</summary>
+    /// <summary>
+    /// Compares two details, ignoring case and surrounding white space; a missing detail equals an empty one.
+    /// </summary>
     /// <param name="first">One detail; may be <see langword="null"/>.</param>
     /// <param name="second">The other detail; may be <see langword="null"/>.</param>
     /// <returns><see langword="true"/> when they are the same.</returns>
     private static bool Same(string? first, string? second)
     {
-        return string.Equals((first ?? string.Empty).Trim(), (second ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase);
+        return string.Equals(
+            (first ?? string.Empty).Trim(),
+            (second ?? string.Empty).Trim(),
+            StringComparison.OrdinalIgnoreCase);
     }
 }

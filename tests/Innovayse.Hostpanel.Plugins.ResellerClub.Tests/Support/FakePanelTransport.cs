@@ -2,7 +2,10 @@ using Hostpanel.Sdk.Plugins.Provisioning;
 
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Support;
 
-/// <summary>The fake of the host's transport: it hands the plugin a client that talks to the fake registrar and counts the clients it created.</summary>
+/// <summary>
+/// The fake of the host's transport: it hands the plugin a client that talks to the fake registrar and counts the
+/// clients it created.
+/// </summary>
 internal sealed class FakePanelTransport : IPanelTransport
 {
     /// <summary>The handler every client talks to.</summary>

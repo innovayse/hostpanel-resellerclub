@@ -8,10 +8,14 @@ using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Json;
 
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure;
 
-/// <summary>Converts a DNS record between the host's shape and ResellerClub's, in both directions and in the one place.</summary>
+/// <summary>
+/// Converts a DNS record between the host's shape and ResellerClub's, in both directions and in the one place.
+/// </summary>
 internal static class ResellerClubDnsMapper
 {
-    /// <summary>The HTTP status reported when an answer row is unusable; the answer itself was an ordinary success.</summary>
+    /// <summary>
+    /// The HTTP status reported when an answer row is unusable; the answer itself was an ordinary success.
+    /// </summary>
     private const int AnswerStatus = 200;
 
     /// <summary>Gets the record type's name as ResellerClub writes it in a search.</summary>
@@ -75,7 +79,10 @@ internal static class ResellerClubDnsMapper
         var value = row.Text(ResellerClubFields.Value);
         if (string.IsNullOrWhiteSpace(value) || host is null)
         {
-            throw new ResellerClubApiException(ResellerClubPaths.DnsSearchRecords, AnswerStatus, "a record row has no host or no value");
+            throw new ResellerClubApiException(
+                ResellerClubPaths.DnsSearchRecords,
+                AnswerStatus,
+                "a record row has no host or no value");
         }
 
         var ttl = 0;
@@ -85,7 +92,9 @@ internal static class ResellerClubDnsMapper
         }
 
         int? priority = null;
-        if (type == RegistrarDnsRecordType.Mx && int.TryParse(row.Text(ResellerClubFields.Priority), NumberStyles.None, CultureInfo.InvariantCulture, out var parsed))
+        var priorityText = row.Text(ResellerClubFields.Priority);
+        if (type == RegistrarDnsRecordType.Mx
+            && int.TryParse(priorityText, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed))
         {
             priority = parsed;
         }

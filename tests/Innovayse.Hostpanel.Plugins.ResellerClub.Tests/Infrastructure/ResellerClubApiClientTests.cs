@@ -9,7 +9,10 @@ using Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Infrastructure;
 
-/// <summary>What the API client makes of the answers of ResellerClub: what is a value, a refusal or an unknown outcome, and what an exception reveals.</summary>
+/// <summary>
+/// What the API client makes of the answers of ResellerClub: what is a value, a refusal or an unknown outcome, and what
+/// an exception reveals.
+/// </summary>
 public sealed class ResellerClubApiClientTests
 {
     /// <summary>Builds a client that talks to a handler.</summary>
@@ -19,14 +22,18 @@ public sealed class ResellerClubApiClientTests
     {
         var endpoint = ResellerClubEndpoint.TryCreate(RegistrarHarness.Connection())
             ?? throw new InvalidOperationException("The sample connection is usable.");
-        return new ResellerClubApiClient(new HttpClient(new StubHttpHandler(answer)), endpoint, new RecordingLogger<ResellerClubApiClient>());
+        return new ResellerClubApiClient(
+            new HttpClient(new StubHttpHandler(answer)),
+            endpoint,
+            new RecordingLogger<ResellerClubApiClient>());
     }
 
     /// <summary>A count is read from the number of rows the registrar says it holds.</summary>
     [Fact]
     public async Task CountDomains_ReadsTheRowCount()
     {
-        var client = ClientFor(_ => FakeResellerClub.Reply(HttpStatusCode.OK, """{"recsonpage":"1","recsindb":"42","1":{"entity.description":"a.example.test"}}"""));
+        const string body = """{"recsonpage":"1","recsindb":"42","1":{"entity.description":"a.example.test"}}""";
+        var client = ClientFor(_ => FakeResellerClub.Reply(HttpStatusCode.OK, body));
 
         var result = await client.CountDomainsAsync(CancellationToken.None);
 
@@ -70,41 +77,57 @@ public sealed class ResellerClubApiClientTests
     {
         var client = ClientFor(_ => FakeResellerClub.Reply(status, body));
 
-        var failure = await Assert.ThrowsAsync<ResellerClubApiException>(() => client.CountDomainsAsync(CancellationToken.None));
+        var failure = await Assert.ThrowsAsync<ResellerClubApiException>(
+            () => client.CountDomainsAsync(CancellationToken.None));
 
         Assert.DoesNotContain("maintenance", failure.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(FakeResellerClub.ApiKey, failure.Message, StringComparison.Ordinal);
     }
 
-    /// <summary>A refusal the call cannot answer is not turned into a refusal: it throws, and the sentence is not in the message.</summary>
+    /// <summary>
+    /// A refusal the call cannot answer is not turned into a refusal: it throws, and the sentence is not in the
+    /// message.
+    /// </summary>
     [Fact]
     public async Task Calls_WithARefusalTheyCannotAnswer_Throw()
     {
-        var client = ClientFor(_ => FakeResellerClub.Reply(HttpStatusCode.OK, FakeResellerClub.Failure("Insufficient funds in your account")));
+        var client = ClientFor(
+            _ => FakeResellerClub.Reply(
+                HttpStatusCode.OK,
+                FakeResellerClub.Failure("Insufficient funds in your account")));
 
-        var failure = await Assert.ThrowsAsync<ResellerClubApiException>(() => client.CountDomainsAsync(CancellationToken.None));
+        var failure = await Assert.ThrowsAsync<ResellerClubApiException>(
+            () => client.CountDomainsAsync(CancellationToken.None));
 
         Assert.DoesNotContain("funds", failure.Message, StringComparison.Ordinal);
     }
 
-    /// <summary>The availability of a name the answer does not describe, or describes as something the plugin does not know, throws.</summary>
+    /// <summary>
+    /// The availability of a name the answer does not describe, or describes as something the plugin does not know,
+    /// throws.
+    /// </summary>
     [Fact]
     public async Task CheckAvailability_WithAnUnknownStatus_Throws()
     {
-        var client = ClientFor(_ => FakeResellerClub.Reply(HttpStatusCode.OK, """{"example.test":{"status":"unknown"}}"""));
+        const string body = """{"example.test":{"status":"unknown"}}""";
+        var client = ClientFor(_ => FakeResellerClub.Reply(HttpStatusCode.OK, body));
         var name = ResellerClubDomainName.TryParse("example.test");
         Assert.NotNull(name);
 
-        await Assert.ThrowsAsync<ResellerClubApiException>(() => client.CheckAvailabilityAsync(name, CancellationToken.None));
+        await Assert.ThrowsAsync<ResellerClubApiException>(
+            () => client.CheckAvailabilityAsync(name, CancellationToken.None));
     }
 
     /// <summary>A search that is longer than the pages the plugin reads throws instead of running for ever.</summary>
     [Fact]
     public async Task FindOrderId_WhenTheSearchNeverEnds_Throws()
     {
-        var client = ClientFor(_ => FakeResellerClub.Reply(HttpStatusCode.OK, """{"recsonpage":"1","recsindb":"100000","1":{"entity.description":"other.example.test","orders.orderid":"5"}}"""));
+        const string body =
+            """{"recsonpage":"1","recsindb":"100000","1":{"entity.description":"x.test","orders.orderid":"5"}}""";
+        var client = ClientFor(_ => FakeResellerClub.Reply(HttpStatusCode.OK, body));
 
-        await Assert.ThrowsAsync<ResellerClubApiException>(() => client.FindOrderIdAsync("held.example.test", CancellationToken.None));
+        await Assert.ThrowsAsync<ResellerClubApiException>(
+            () => client.FindOrderIdAsync("held.example.test", CancellationToken.None));
     }
 
     /// <summary>A search that counts rows but returns none is not understood.</summary>
@@ -113,7 +136,8 @@ public sealed class ResellerClubApiClientTests
     {
         var client = ClientFor(_ => FakeResellerClub.Reply(HttpStatusCode.OK, """{"recsonpage":"0","recsindb":"3"}"""));
 
-        await Assert.ThrowsAsync<ResellerClubApiException>(() => client.FindOrderIdAsync("held.example.test", CancellationToken.None));
+        await Assert.ThrowsAsync<ResellerClubApiException>(
+            () => client.FindOrderIdAsync("held.example.test", CancellationToken.None));
     }
 
     /// <summary>An answer that names no registrar id for a registration is not accepted as a success.</summary>
@@ -121,9 +145,17 @@ public sealed class ResellerClubApiClientTests
     public async Task Register_WithoutAnOrderId_Throws()
     {
         var client = ClientFor(_ => FakeResellerClub.Reply(HttpStatusCode.OK, """{"status":"Success"}"""));
-        var registration = new ResellerClubRegistration("example.test", 1, false, false, ["ns1.example.test"], "1", "2");
+        var registration = new ResellerClubRegistration(
+            "example.test",
+            1,
+            false,
+            false,
+            ["ns1.example.test"],
+            "1",
+            "2");
 
-        await Assert.ThrowsAsync<ResellerClubApiException>(() => client.RegisterAsync(registration, CancellationToken.None));
+        await Assert.ThrowsAsync<ResellerClubApiException>(
+            () => client.RegisterAsync(registration, CancellationToken.None));
     }
 
     /// <summary>A password the plugin makes for a customer meets the registrar's rules every time.</summary>

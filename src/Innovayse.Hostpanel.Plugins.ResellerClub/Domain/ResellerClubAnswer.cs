@@ -11,7 +11,10 @@ public abstract class ResellerClubAnswer
 {
     /// <summary>Initializes the answer.</summary>
     /// <param name="outcome">How ResellerClub answered.</param>
-    /// <param name="refusal">Why ResellerClub refused; set exactly when <paramref name="outcome"/> is <see cref="ResellerClubOutcome.Refused"/>.</param>
+    /// <param name="refusal">
+    /// Why ResellerClub refused; set exactly when <paramref name="outcome"/> is
+    /// <see cref="ResellerClubOutcome.Refused"/>.
+    /// </param>
     protected ResellerClubAnswer(ResellerClubOutcome outcome, RegistrarRefusalReason? refusal)
     {
         Outcome = outcome;

@@ -4,7 +4,9 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Support;
 /// <param name="Method">The HTTP method.</param>
 /// <param name="Address">The absolute address, as sent.</param>
 /// <param name="Path">The call path relative to the API address, such as <c>domains/search.json</c>.</param>
-/// <param name="Fields">The form body fields, names and values decoded; a repeated name keeps every value; empty when there was no form.</param>
+/// <param name="Fields">
+/// The form body fields, names and values decoded; a repeated name keeps every value; empty when there was no form.
+/// </param>
 internal sealed record RecordedRequest(
     HttpMethod Method,
     Uri Address,

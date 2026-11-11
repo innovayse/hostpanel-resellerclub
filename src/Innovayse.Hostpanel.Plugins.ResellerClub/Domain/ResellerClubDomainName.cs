@@ -1,7 +1,8 @@
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Domain;
 
 /// <summary>
-/// A domain name split the way ResellerClub asks for it: the first label, and the top level domain that follows it (which
+/// A domain name split the way ResellerClub asks for it: the first label, and the top level domain that follows it
+/// (which
 /// can have more than one label, as in <c>co.uk</c>). A name that is not a well formed host name has no such value.
 /// </summary>
 public sealed record ResellerClubDomainName
@@ -41,7 +42,9 @@ public sealed record ResellerClubDomainName
 
     /// <summary>Reads a domain name.</summary>
     /// <param name="text">The text, with or without a trailing dot, in any case; may be <see langword="null"/>.</param>
-    /// <returns>The name, or <see langword="null"/> when the text is not a well formed name of at least two labels.</returns>
+    /// <returns>
+    /// The name, or <see langword="null"/> when the text is not a well formed name of at least two labels.
+    /// </returns>
     public static ResellerClubDomainName? TryParse(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))

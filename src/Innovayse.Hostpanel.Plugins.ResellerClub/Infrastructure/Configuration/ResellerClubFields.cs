@@ -1,7 +1,8 @@
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Configuration;
 
 /// <summary>
-/// The names of the request fields the plugin sends and of the answer members it reads, and the fixed words ResellerClub
+/// The names of the request fields the plugin sends and of the answer members it reads, and the fixed words
+/// ResellerClub
 /// uses as their values. They are the one place the wire vocabulary is written down; every name is an assumption to
 /// confirm in the sandbox (see the README).
 /// </summary>
@@ -27,7 +28,9 @@ internal static class ResellerClubFields
     /// <summary>How much of a domain order a details call returns.</summary>
     public const string Options = "options";
 
-    /// <summary>The <see cref="Options"/> value that returns everything, including the contacts and the authorization code.</summary>
+    /// <summary>
+    /// The <see cref="Options"/> value that returns everything, including the contacts and the authorization code.
+    /// </summary>
     public const string OptionsAll = "All";
 
     /// <summary>How many rows a search returns per page.</summary>
@@ -60,7 +63,9 @@ internal static class ResellerClubFields
     /// <summary>What happens to the invoice of a purchase.</summary>
     public const string InvoiceOption = "invoice-option";
 
-    /// <summary>The <see cref="InvoiceOption"/> value that pays from the reseller's balance and keeps no invoice.</summary>
+    /// <summary>
+    /// The <see cref="InvoiceOption"/> value that pays from the reseller's balance and keeps no invoice.
+    /// </summary>
     public const string NoInvoice = "NoInvoice";
 
     /// <summary>Whether a purchase includes WHOIS privacy.</summary>

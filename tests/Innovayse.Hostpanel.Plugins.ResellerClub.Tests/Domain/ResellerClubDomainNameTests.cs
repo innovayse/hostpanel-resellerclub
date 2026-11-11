@@ -5,7 +5,9 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Domain;
 /// <summary>Splitting and validating domain names.</summary>
 public sealed class ResellerClubDomainNameTests
 {
-    /// <summary>A name is split at its first dot, so a top level domain of two labels stays whole, and is written in lower case.</summary>
+    /// <summary>
+    /// A name is split at its first dot, so a top level domain of two labels stays whole, and is written in lower case.
+    /// </summary>
     [Fact]
     public void TryParse_SplitsAtTheFirstDotAndLowersTheCase()
     {

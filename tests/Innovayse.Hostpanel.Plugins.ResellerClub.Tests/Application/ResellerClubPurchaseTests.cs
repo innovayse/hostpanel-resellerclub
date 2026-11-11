@@ -6,7 +6,9 @@ using Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Application;
 
-/// <summary>Registration, transfer and renewal: what is sent, what is charged, and what is refused, repeated or thrown.</summary>
+/// <summary>
+/// Registration, transfer and renewal: what is sent, what is charged, and what is refused, repeated or thrown.
+/// </summary>
 public sealed class ResellerClubPurchaseTests
 {
     /// <summary>The path of the registration call.</summary>
@@ -15,7 +17,9 @@ public sealed class ResellerClubPurchaseTests
     /// <summary>Gets the harness the test runs on.</summary>
     private RegistrarHarness Harness { get; } = new();
 
-    /// <summary>A new registration creates the customer, the contact and the order, and charges the balance once.</summary>
+    /// <summary>
+    /// A new registration creates the customer, the contact and the order, and charges the balance once.
+    /// </summary>
     [Fact]
     public async Task Register_NewDomain_CreatesCustomerContactAndOrder()
     {
@@ -61,7 +65,9 @@ public sealed class ResellerClubPurchaseTests
         Assert.Equal(0, Harness.Fake.Count("customers/signup.json"));
     }
 
-    /// <summary>A domain the account already holds is answered as the earlier attempt, with nothing bought or stored.</summary>
+    /// <summary>
+    /// A domain the account already holds is answered as the earlier attempt, with nothing bought or stored.
+    /// </summary>
     [Fact]
     public async Task Register_HeldDomain_IsAlreadyApplied()
     {
@@ -82,7 +88,9 @@ public sealed class ResellerClubPurchaseTests
     {
         await Harness.Plugin.RegisterAsync(RegistrarHarness.Register(nameservers: []), CancellationToken.None);
 
-        Assert.Equal(new[] { FakeResellerClub.DefaultNameserver1, FakeResellerClub.DefaultNameserver2 }, Harness.Fake.Find("new.example.test")?.Nameservers);
+        Assert.Equal(
+            new[] { FakeResellerClub.DefaultNameserver1, FakeResellerClub.DefaultNameserver2 },
+            Harness.Fake.Find("new.example.test")?.Nameservers);
     }
 
     /// <summary>A balance that is too low is a clear refusal and leaves no order.</summary>
@@ -98,13 +106,17 @@ public sealed class ResellerClubPurchaseTests
         Assert.Null(Harness.Fake.Find("new.example.test"));
     }
 
-    /// <summary>A contact without a registry form phone number is refused before anything is bought or stored.</summary>
+    /// <summary>
+    /// A contact without a registry form phone number is refused before anything is bought or stored.
+    /// </summary>
     [Fact]
     public async Task Register_WithAnIncompleteContact_IsRefusedBeforeAnyPurchase()
     {
         var contact = FakeResellerClub.SampleContact() with { Phone = "5550100" };
 
-        var result = await Harness.Plugin.RegisterAsync(RegistrarHarness.Register(contact: contact), CancellationToken.None);
+        var result = await Harness.Plugin.RegisterAsync(
+            RegistrarHarness.Register(contact: contact),
+            CancellationToken.None);
 
         Assert.Equal(RegistrarRefusalReason.ContactInvalid, result.Reason);
         Assert.Equal(0, Harness.Fake.Count(RegisterPath));
@@ -115,40 +127,57 @@ public sealed class ResellerClubPurchaseTests
     [Fact]
     public async Task Register_WithAnInvalidName_IsRefused()
     {
-        var result = await Harness.Plugin.RegisterAsync(RegistrarHarness.Register("not a domain"), CancellationToken.None);
+        var result = await Harness.Plugin.RegisterAsync(
+            RegistrarHarness.Register("not a domain"),
+            CancellationToken.None);
 
         Assert.Equal(RegistrarRefusalReason.DomainUnavailable, result.Reason);
         Assert.Empty(Harness.Fake.Requests);
     }
 
-    /// <summary>A sentence that matches no known reason is not a refusal: the plugin does not know what happened and throws.</summary>
+    /// <summary>
+    /// A sentence that matches no known reason is not a refusal: the plugin does not know what happened and throws.
+    /// </summary>
     [Fact]
     public async Task Register_WithAnUnknownSentence_Throws()
     {
-        Harness.Fake.Interceptor = request => request.Path == RegisterPath ? FakeResellerClub.Reply(HttpStatusCode.OK, FakeResellerClub.Failure("Something odd happened")) : null;
+        Harness.Fake.Interceptor = request => request.Path == RegisterPath ? FakeResellerClub.Reply(
+            HttpStatusCode.OK,
+            FakeResellerClub.Failure("Something odd happened")) : null;
 
-        await Assert.ThrowsAsync<ResellerClubApiException>(() => Harness.Plugin.RegisterAsync(RegistrarHarness.Register(), CancellationToken.None));
+        await Assert.ThrowsAsync<ResellerClubApiException>(
+            () => Harness.Plugin.RegisterAsync(RegistrarHarness.Register(), CancellationToken.None));
     }
 
-    /// <summary>A sentence that only echoes the caller's own domain name is not read as a refusal, even when the name holds a marker word.</summary>
+    /// <summary>
+    /// A sentence that only echoes the caller's own domain name is not read as a refusal, even when the name holds a
+    /// marker word.
+    /// </summary>
     [Fact]
     public async Task Register_WhenTheSentenceEchoesTheCallerInput_DoesNotRefuseOnTheEcho()
     {
         Harness.Fake.Interceptor = request => request.Path == RegisterPath
-            ? FakeResellerClub.Reply(HttpStatusCode.OK, FakeResellerClub.Failure("Request for insufficient-funds.example.test failed"))
+            ? FakeResellerClub.Reply(
+                HttpStatusCode.OK,
+                FakeResellerClub.Failure("Request for insufficient-funds.example.test failed"))
             : null;
 
         await Assert.ThrowsAsync<ResellerClubApiException>(
-            () => Harness.Plugin.RegisterAsync(RegistrarHarness.Register("insufficient-funds.example.test"), CancellationToken.None));
+            () => Harness.Plugin.RegisterAsync(
+                RegistrarHarness.Register("insufficient-funds.example.test"),
+                CancellationToken.None));
     }
 
     /// <summary>A server error leaves the outcome unknown, so it throws and the host retries.</summary>
     [Fact]
     public async Task Register_WhenTheServerFails_Throws()
     {
-        Harness.Fake.Interceptor = request => request.Path == RegisterPath ? FakeResellerClub.Reply(HttpStatusCode.BadGateway, "<html>bad gateway</html>") : null;
+        Harness.Fake.Interceptor = request => request.Path == RegisterPath ? FakeResellerClub.Reply(
+            HttpStatusCode.BadGateway,
+            "<html>bad gateway</html>") : null;
 
-        var failure = await Assert.ThrowsAsync<ResellerClubApiException>(() => Harness.Plugin.RegisterAsync(RegistrarHarness.Register(), CancellationToken.None));
+        var failure = await Assert.ThrowsAsync<ResellerClubApiException>(
+            () => Harness.Plugin.RegisterAsync(RegistrarHarness.Register(), CancellationToken.None));
 
         Assert.DoesNotContain(FakeResellerClub.ApiKey, failure.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("bad gateway", failure.Message, StringComparison.Ordinal);
@@ -161,10 +190,14 @@ public sealed class ResellerClubPurchaseTests
         using var source = new CancellationTokenSource();
         await source.CancelAsync();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Harness.Plugin.RegisterAsync(RegistrarHarness.Register(), source.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => Harness.Plugin.RegisterAsync(RegistrarHarness.Register(), source.Token));
     }
 
-    /// <summary>An account without a key refuses with access denied and sends nothing, so it can never answer a success it did not get.</summary>
+    /// <summary>
+    /// An account without a key refuses with access denied and sends nothing, so it can never answer a success it did
+    /// not get.
+    /// </summary>
     [Fact]
     public async Task Register_WithoutAnApiKey_IsRefusedWithoutACall()
     {
@@ -181,7 +214,8 @@ public sealed class ResellerClubPurchaseTests
     [Fact]
     public async Task Register_WithAWrongKey_IsRefusedWithAccessDenied()
     {
-        var context = RegistrarHarness.Register() with { Connection = RegistrarHarness.Connection(apiKey: "wrong-key-0000") };
+        var wrongKey = RegistrarHarness.Connection(apiKey: "wrong-key-0000");
+        var context = RegistrarHarness.Register() with { Connection = wrongKey };
 
         var result = await Harness.Plugin.RegisterAsync(context, CancellationToken.None);
 
@@ -194,7 +228,12 @@ public sealed class ResellerClubPurchaseTests
     public async Task Transfer_WithTheRightCode_StartsAnUnfinishedOrder()
     {
         Harness.Fake.AddExternalDomain("moved.example.test", "Sample-Auth-9001");
-        var context = new RegistrarTransferContext(RegistrarHarness.Connection(), "moved.example.test", "Sample-Auth-9001", false, FakeResellerClub.SampleContact());
+        var context = new RegistrarTransferContext(
+            RegistrarHarness.Connection(),
+            "moved.example.test",
+            "Sample-Auth-9001",
+            false,
+            FakeResellerClub.SampleContact());
 
         var result = await Harness.Plugin.TransferAsync(context, CancellationToken.None);
 
@@ -209,13 +248,20 @@ public sealed class ResellerClubPurchaseTests
     public async Task Transfer_WithAWrongCode_IsRefusedAndTheCodeIsNotLogged()
     {
         Harness.Fake.AddExternalDomain("moved.example.test", "Sample-Auth-9001");
-        var context = new RegistrarTransferContext(RegistrarHarness.Connection(), "moved.example.test", "Wrong-Auth-0000", false, FakeResellerClub.SampleContact());
+        var context = new RegistrarTransferContext(
+            RegistrarHarness.Connection(),
+            "moved.example.test",
+            "Wrong-Auth-0000",
+            false,
+            FakeResellerClub.SampleContact());
 
         var result = await Harness.Plugin.TransferAsync(context, CancellationToken.None);
 
         Assert.Equal(RegistrarRefusalReason.EppCodeInvalid, result.Reason);
         Assert.DoesNotContain(Harness.Log.Lines, line => line.Contains("Wrong-Auth-0000", StringComparison.Ordinal));
-        Assert.DoesNotContain(Harness.Fake.Requests, request => request.Address.ToString().Contains("Wrong-Auth-0000", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            Harness.Fake.Requests,
+            request => request.Address.ToString().Contains("Wrong-Auth-0000", StringComparison.Ordinal));
         RegistrarContract.AssertHidesSecrets(context, "Wrong-Auth-0000", FakeResellerClub.ApiKey);
     }
 
@@ -223,7 +269,12 @@ public sealed class ResellerClubPurchaseTests
     [Fact]
     public async Task Transfer_WithoutACode_IsRefused()
     {
-        var context = new RegistrarTransferContext(RegistrarHarness.Connection(), "moved.example.test", " ", false, FakeResellerClub.SampleContact());
+        var context = new RegistrarTransferContext(
+            RegistrarHarness.Connection(),
+            "moved.example.test",
+            " ",
+            false,
+            FakeResellerClub.SampleContact());
 
         var result = await Harness.Plugin.TransferAsync(context, CancellationToken.None);
 
@@ -231,33 +282,50 @@ public sealed class ResellerClubPurchaseTests
         Assert.Equal(0, Harness.Fake.TransferCalls);
     }
 
-    /// <summary>The check on a pending order keeps asking until the registrar finishes it, then answers the expiry.</summary>
+    /// <summary>
+    /// The check on a pending order keeps asking until the registrar finishes it, then answers the expiry.
+    /// </summary>
     [Fact]
     public async Task CheckDomainActive_FollowsAPendingTransferToItsEnd()
     {
         Harness.Fake.AddExternalDomain("moved.example.test", "Sample-Auth-9001");
         await Harness.Plugin.TransferAsync(
-            new RegistrarTransferContext(RegistrarHarness.Connection(), "moved.example.test", "Sample-Auth-9001", false, FakeResellerClub.SampleContact()),
+            new RegistrarTransferContext(
+                RegistrarHarness.Connection(),
+                "moved.example.test",
+                "Sample-Auth-9001",
+                false,
+                FakeResellerClub.SampleContact()),
             CancellationToken.None);
         var domain = Harness.Fake.Find("moved.example.test");
         Assert.NotNull(domain);
 
-        var pending = await Harness.Plugin.CheckDomainActiveAsync(RegistrarHarness.DomainContext(domain), CancellationToken.None);
+        var pending = await Harness.Plugin.CheckDomainActiveAsync(
+            RegistrarHarness.DomainContext(domain),
+            CancellationToken.None);
         domain.Active = true;
         domain.ExpiresAt = FakeResellerClub.Now.AddYears(1);
-        var done = await Harness.Plugin.CheckDomainActiveAsync(RegistrarHarness.DomainContext(domain), CancellationToken.None);
+        var done = await Harness.Plugin.CheckDomainActiveAsync(
+            RegistrarHarness.DomainContext(domain),
+            CancellationToken.None);
 
         Assert.True(pending.Value?.RequiresPolling);
         Assert.False(done.Value?.RequiresPolling);
         Assert.Equal(domain.ExpiresAt, done.Value?.ExpiresAt);
     }
 
-    /// <summary>A renewal whose expiry the registrar already has at or past the wanted one is not applied again.</summary>
+    /// <summary>
+    /// A renewal whose expiry the registrar already has at or past the wanted one is not applied again.
+    /// </summary>
     [Fact]
     public async Task Renew_WhenTheRegistrarIsAlreadyAhead_IsAlreadyApplied()
     {
         var domain = Harness.Fake.AddDomain("held.example.test", FakeResellerClub.Now.AddYears(2));
-        var context = new RegistrarRenewContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), 1, FakeResellerClub.Now.AddYears(1));
+        var context = new RegistrarRenewContext(
+            RegistrarHarness.Connection(),
+            RegistrarHarness.Domain(domain),
+            1,
+            FakeResellerClub.Now.AddYears(1));
 
         var result = await Harness.Plugin.RenewAsync(context, CancellationToken.None);
 
@@ -266,16 +334,22 @@ public sealed class ResellerClubPurchaseTests
         Assert.Equal(1000m, Harness.Fake.Balance);
     }
 
-    /// <summary>A renewal names the registrar's own expiry, which is how the registrar itself refuses a second renewal.</summary>
+    /// <summary>
+    /// A renewal names the registrar's own expiry, which is how the registrar itself refuses a second renewal.
+    /// </summary>
     [Fact]
     public async Task Renew_SendsTheRegistrarsOwnExpiry()
     {
         var domain = Harness.Fake.AddDomain("held.example.test", FakeResellerClub.Now.AddMonths(3));
         var expiry = domain.ExpiresAt?.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-        await Harness.Plugin.RenewAsync(new RegistrarRenewContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), 1, null), CancellationToken.None);
+        await Harness.Plugin.RenewAsync(
+            new RegistrarRenewContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), 1, null),
+            CancellationToken.None);
 
-        Assert.Equal(expiry, Harness.Fake.Requests.Single(request => request.Path == "domains/renew.json").Field("exp-date"));
+        Assert.Equal(
+            expiry,
+            Harness.Fake.Requests.Single(request => request.Path == "domains/renew.json").Field("exp-date"));
     }
 
     /// <summary>A renewal with too little balance is refused and the expiry stays.</summary>
@@ -286,7 +360,9 @@ public sealed class ResellerClubPurchaseTests
         var expiry = domain.ExpiresAt;
         Harness.Fake.Balance = 1m;
 
-        var result = await Harness.Plugin.RenewAsync(new RegistrarRenewContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), 1, expiry), CancellationToken.None);
+        var result = await Harness.Plugin.RenewAsync(
+            new RegistrarRenewContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), 1, expiry),
+            CancellationToken.None);
 
         Assert.Equal(RegistrarRefusalReason.InsufficientFunds, result.Reason);
         Assert.Equal(expiry, domain.ExpiresAt);
@@ -299,7 +375,9 @@ public sealed class ResellerClubPurchaseTests
         var domain = Harness.Fake.AddDomain("held.example.test", null);
 
         await Assert.ThrowsAsync<InvalidOperationException>(
-            () => Harness.Plugin.RenewAsync(new RegistrarRenewContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), 1, null), CancellationToken.None));
+            () => Harness.Plugin.RenewAsync(
+                new RegistrarRenewContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), 1, null),
+                CancellationToken.None));
     }
 
     /// <summary>A host reference that points at another order id is not the domain the account holds.</summary>
@@ -307,14 +385,20 @@ public sealed class ResellerClubPurchaseTests
     public async Task Renew_WithAStaleReference_IsNotFound()
     {
         var domain = Harness.Fake.AddDomain("held.example.test", FakeResellerClub.Now.AddMonths(3));
-        var context = new RegistrarRenewContext(RegistrarHarness.Connection(), new RegistrarDomain(domain.Name, "1"), 1, null);
+        var context = new RegistrarRenewContext(
+            RegistrarHarness.Connection(),
+            new RegistrarDomain(domain.Name, "1"),
+            1,
+            null);
 
         var result = await Harness.Plugin.RenewAsync(context, CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.NotFound, result.Outcome);
     }
 
-    /// <summary>The availability check answers free, taken, and refuses a top level domain the registrar does not sell.</summary>
+    /// <summary>
+    /// The availability check answers free, taken, and refuses a top level domain the registrar does not sell.
+    /// </summary>
     [Fact]
     public async Task CheckAvailability_AnswersFreeTakenAndUnsupported()
     {
@@ -322,23 +406,38 @@ public sealed class ResellerClubPurchaseTests
         Harness.Fake.UnsupportedTlds.Add("nope");
         var connection = RegistrarHarness.Connection();
 
-        var free = await Harness.Plugin.CheckAvailabilityAsync(new RegistrarAvailabilityContext(connection, "free.example.test"), CancellationToken.None);
-        var taken = await Harness.Plugin.CheckAvailabilityAsync(new RegistrarAvailabilityContext(connection, "taken.example.test"), CancellationToken.None);
-        var unsupported = await Harness.Plugin.CheckAvailabilityAsync(new RegistrarAvailabilityContext(connection, "free.nope"), CancellationToken.None);
+        var free = await Harness.Plugin.CheckAvailabilityAsync(
+            new RegistrarAvailabilityContext(connection, "free.example.test"),
+            CancellationToken.None);
+        var taken = await Harness.Plugin.CheckAvailabilityAsync(
+            new RegistrarAvailabilityContext(connection, "taken.example.test"),
+            CancellationToken.None);
+        var unsupported = await Harness.Plugin.CheckAvailabilityAsync(
+            new RegistrarAvailabilityContext(connection, "free.nope"),
+            CancellationToken.None);
 
         Assert.True(free.Value?.IsAvailable);
         Assert.False(taken.Value?.IsAvailable);
         Assert.Equal(RegistrarRefusalReason.TldNotSupported, unsupported.Reason);
     }
 
-    /// <summary>The connection test answers an outcome for credentials that are missing, wrong or unreachable, and never throws.</summary>
+    /// <summary>
+    /// The connection test answers an outcome for credentials that are missing, wrong or unreachable, and never throws.
+    /// </summary>
     [Fact]
     public async Task TestConnection_AnswersAnOutcomeForEveryFailure()
     {
-        var missing = await Harness.Plugin.TestConnectionAsync(new RegistrarTestConnectionContext(RegistrarHarness.Connection(accountName: null)), CancellationToken.None);
-        var wrong = await Harness.Plugin.TestConnectionAsync(new RegistrarTestConnectionContext(RegistrarHarness.Connection(apiKey: "wrong-key-0000")), CancellationToken.None);
+        var missing = await Harness.Plugin.TestConnectionAsync(
+            new RegistrarTestConnectionContext(RegistrarHarness.Connection(accountName: null)),
+            CancellationToken.None);
+        var wrong = await Harness.Plugin.TestConnectionAsync(
+            new RegistrarTestConnectionContext(RegistrarHarness.Connection(apiKey: "wrong-key-0000")),
+            CancellationToken.None);
         Harness.Fake.Interceptor = _ => throw new HttpRequestException("connection refused");
-        var down = await RegistrarContract.AssertTestConnectionAnswersAsync(Harness.Plugin, new RegistrarTestConnectionContext(RegistrarHarness.Connection()), CancellationToken.None);
+        var down = await RegistrarContract.AssertTestConnectionAnswersAsync(
+            Harness.Plugin,
+            new RegistrarTestConnectionContext(RegistrarHarness.Connection()),
+            CancellationToken.None);
 
         Assert.Equal(PanelConnectionOutcome.NotConfigured, missing.Outcome);
         Assert.Equal(PanelConnectionOutcome.AuthenticationFailed, wrong.Outcome);

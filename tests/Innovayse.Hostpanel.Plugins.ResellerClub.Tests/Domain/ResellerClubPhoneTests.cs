@@ -5,7 +5,9 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Domain;
 /// <summary>Reading phone numbers in registry form.</summary>
 public sealed class ResellerClubPhoneTests
 {
-    /// <summary>A number in registry form is split into the country code and the number, and written back the same.</summary>
+    /// <summary>
+    /// A number in registry form is split into the country code and the number, and written back the same.
+    /// </summary>
     [Fact]
     public void TryParse_SplitsRegistryForm()
     {

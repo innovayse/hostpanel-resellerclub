@@ -10,7 +10,9 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Domain;
 /// <param name="EppCode">The authorization code from the current registrar. Secret.</param>
 /// <param name="WhoisPrivacy"><see langword="true"/> to hide the registrant in the public record.</param>
 /// <param name="CustomerId">The registrar's id of the customer that will own the domain.</param>
-/// <param name="ContactId">The registrar's id of the contact used for the registrant, administrative, technical and billing roles.</param>
+/// <param name="ContactId">
+/// The registrar's id of the contact used for the registrant, administrative, technical and billing roles.
+/// </param>
 public sealed record ResellerClubTransferRequest(
     string DomainName,
     string EppCode,
@@ -21,7 +23,9 @@ public sealed record ResellerClubTransferRequest(
     /// <summary>The text printed in place of the authorization code.</summary>
     private const string Mask = "***";
 
-    /// <summary>Prints the record without its secret member, so the generated <c>ToString</c> never reveals it.</summary>
+    /// <summary>
+    /// Prints the record without its secret member, so the generated <c>ToString</c> never reveals it.
+    /// </summary>
     /// <param name="builder">The builder the generated <c>ToString</c> is assembling.</param>
     /// <returns>Always <see langword="true"/>: members are written.</returns>
     private bool PrintMembers(StringBuilder builder)

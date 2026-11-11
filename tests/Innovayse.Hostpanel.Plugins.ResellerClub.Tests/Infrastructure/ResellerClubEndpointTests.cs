@@ -18,17 +18,23 @@ public sealed class ResellerClubEndpointTests
         Assert.Equal(ResellerClubEndpoint.TestAddress, test?.BaseAddress.ToString());
     }
 
-    /// <summary>A saved address wins, gets its trailing slash, and an address that cannot be used makes the account unusable.</summary>
+    /// <summary>
+    /// A saved address wins, gets its trailing slash, and an address that cannot be used makes the account unusable.
+    /// </summary>
     [Fact]
     public void TryCreate_UsesASavedAddressOnlyWhenItIsUsable()
     {
         var saved = ResellerClubEndpoint.TryCreate(RegistrarHarness.Connection(apiUrl: "https://api.example.test/api"));
 
         Assert.Equal("https://api.example.test/api/", saved?.BaseAddress.ToString());
-        Assert.Equal("https://api.example.test/api/domains/search.json", saved?.AddressOf("domains/search.json").ToString());
+        Assert.Equal(
+            "https://api.example.test/api/domains/search.json",
+            saved?.AddressOf("domains/search.json").ToString());
         Assert.Null(ResellerClubEndpoint.TryCreate(RegistrarHarness.Connection(apiUrl: "ftp://api.example.test/")));
-        Assert.Null(ResellerClubEndpoint.TryCreate(RegistrarHarness.Connection(apiUrl: "https://user:pass@api.example.test/")));
-        Assert.Null(ResellerClubEndpoint.TryCreate(RegistrarHarness.Connection(apiUrl: "https://api.example.test/?key=1")));
+        Assert.Null(
+            ResellerClubEndpoint.TryCreate(RegistrarHarness.Connection(apiUrl: "https://user:pass@api.example.test/")));
+        Assert.Null(
+            ResellerClubEndpoint.TryCreate(RegistrarHarness.Connection(apiUrl: "https://api.example.test/?key=1")));
         Assert.Null(ResellerClubEndpoint.TryCreate(RegistrarHarness.Connection(apiUrl: "not a url")));
     }
 
@@ -52,6 +58,9 @@ public sealed class ResellerClubEndpointTests
         Assert.Equal(new[] { "auth-userid", "api-key", "domain-name" }, signed.Select(field => field.Key).ToArray());
         Assert.DoesNotContain(FakeResellerClub.ApiKey, endpoint.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain(FakeResellerClub.UserId, endpoint.ToString(), StringComparison.Ordinal);
-        RegistrarContract.AssertHidesSecrets(RegistrarHarness.Connection(), FakeResellerClub.ApiKey, FakeResellerClub.UserId);
+        RegistrarContract.AssertHidesSecrets(
+            RegistrarHarness.Connection(),
+            FakeResellerClub.ApiKey,
+            FakeResellerClub.UserId);
     }
 }

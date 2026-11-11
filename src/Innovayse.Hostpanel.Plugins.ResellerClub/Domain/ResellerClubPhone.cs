@@ -2,7 +2,8 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Domain;
 
 /// <summary>
 /// A phone number split into the country calling code and the number, as ResellerClub asks for them in two fields. The
-/// host stores the number in the registry (EPP) form <c>+cc.number</c>, which is the only form the plugin can split without
+/// host stores the number in the registry (EPP) form <c>+cc.number</c>, which is the only form the plugin can split
+/// without
 /// guessing where the country code ends.
 /// </summary>
 public sealed record ResellerClubPhone
@@ -22,7 +23,9 @@ public sealed record ResellerClubPhone
     /// <summary>The most digits a subscriber number has.</summary>
     private const int MaxNumberDigits = 15;
 
-    /// <summary>The number of parts a number in registry form has: the country code and the subscriber number.</summary>
+    /// <summary>
+    /// The number of parts a number in registry form has: the country code and the subscriber number.
+    /// </summary>
     private const int PartCount = 2;
 
     /// <summary>Initializes the phone number.</summary>
@@ -41,7 +44,9 @@ public sealed record ResellerClubPhone
     public string Number { get; }
 
     /// <summary>Reads a phone number in registry form.</summary>
-    /// <param name="text">The number as the host stores it, for example <c>+1.5550100</c>; may be <see langword="null"/>.</param>
+    /// <param name="text">
+    /// The number as the host stores it, for example <c>+1.5550100</c>; may be <see langword="null"/>.
+    /// </param>
     /// <returns>The number, or <see langword="null"/> when the text is not in registry form.</returns>
     public static ResellerClubPhone? TryParse(string? text)
     {
@@ -57,7 +62,10 @@ public sealed record ResellerClubPhone
         }
 
         var parts = trimmed[1..].Split(Separator);
-        if (parts.Length != PartCount || !IsDigits(parts[0], 1, MaxCountryCodeDigits) || !IsDigits(parts[1], MinNumberDigits, MaxNumberDigits))
+        var wellFormed = parts.Length == PartCount
+            && IsDigits(parts[0], 1, MaxCountryCodeDigits)
+            && IsDigits(parts[1], MinNumberDigits, MaxNumberDigits);
+        if (!wellFormed)
         {
             return null;
         }

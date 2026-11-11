@@ -4,8 +4,10 @@ using System.Text.Json;
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Json;
 
 /// <summary>
-/// A read only view of one JSON value of a ResellerClub answer. The API is loose about types: a number can arrive as text
-/// and a flag as the word <c>true</c>, so every accessor reads what is there as text and the caller says what it expects.
+/// A read only view of one JSON value of a ResellerClub answer. The API is loose about types: a number can arrive as
+/// text
+/// and a flag as the word <c>true</c>, so every accessor reads what is there as text and the caller says what it
+/// expects.
 /// A member that is missing or of another shape reads as <see langword="null"/>, never as a guess.
 /// </summary>
 internal sealed class ResellerClubJsonObject
@@ -45,7 +47,9 @@ internal sealed class ResellerClubJsonObject
 
     /// <summary>Reads a member as text.</summary>
     /// <param name="name">The member name, matched exactly.</param>
-    /// <returns>The text, or <see langword="null"/> when this is not an object, the member is missing or it is not a scalar.</returns>
+    /// <returns>
+    /// The text, or <see langword="null"/> when this is not an object, the member is missing or it is not a scalar.
+    /// </returns>
     public string? Text(string name)
     {
         return Child(name)?.Scalar();
@@ -56,12 +60,19 @@ internal sealed class ResellerClubJsonObject
     /// <returns>The number, or <see langword="null"/> when the member is missing or is not a whole number.</returns>
     public long? Number(string name)
     {
-        return long.TryParse(Text(name), NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : null;
+        return long.TryParse(
+            Text(name),
+            NumberStyles.None,
+            CultureInfo.InvariantCulture,
+            out var number) ? number : null;
     }
 
     /// <summary>Reads a member as a flag.</summary>
     /// <param name="name">The member name.</param>
-    /// <returns><see langword="true"/> or <see langword="false"/> for the words <c>true</c> and <c>false</c> in any case, or <see langword="null"/> for anything else.</returns>
+    /// <returns>
+    /// <see langword="true"/> or <see langword="false"/> for the words <c>true</c> and <c>false</c> in any case, or
+    /// <see langword="null"/> for anything else.
+    /// </returns>
     public bool? Flag(string name)
     {
         var text = Text(name);
@@ -83,7 +94,9 @@ internal sealed class ResellerClubJsonObject
 
     /// <summary>Reads a member that is an array of scalars.</summary>
     /// <param name="name">The member name.</param>
-    /// <returns>The entries as text, in order, or <see langword="null"/> when the member is missing or is not an array.</returns>
+    /// <returns>
+    /// The entries as text, in order, or <see langword="null"/> when the member is missing or is not an array.
+    /// </returns>
     public IReadOnlyList<string>? Texts(string name)
     {
         if (!IsObject || !_element.TryGetProperty(name, out var member) || member.ValueKind != JsonValueKind.Array)
@@ -91,11 +104,14 @@ internal sealed class ResellerClubJsonObject
             return null;
         }
 
-        return member.EnumerateArray().Select(entry => new ResellerClubJsonObject(entry).Scalar()).OfType<string>().ToList();
+        return member.EnumerateArray().Select(
+            entry => new ResellerClubJsonObject(entry).Scalar()).OfType<string>().ToList();
     }
 
     /// <summary>Lists the members that are objects, which is how a search answer holds its rows.</summary>
-    /// <returns>The members that are objects, in the order the answer has them; empty when this is not an object.</returns>
+    /// <returns>
+    /// The members that are objects, in the order the answer has them; empty when this is not an object.
+    /// </returns>
     public IReadOnlyList<ResellerClubJsonObject> Objects()
     {
         if (!IsObject)

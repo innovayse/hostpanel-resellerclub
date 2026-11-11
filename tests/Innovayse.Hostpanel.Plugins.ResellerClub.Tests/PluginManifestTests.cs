@@ -4,6 +4,7 @@ using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Manifest;
 using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Application;
+using Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Tests;
 
@@ -13,7 +14,9 @@ public class PluginManifestTests
     /// <summary>The setting keys the host turns into the registrar account of every call.</summary>
     private static readonly string[] SettingKeys = ["account_name", "api_key", "api_url", "test_mode"];
 
-    /// <summary>Reads the manifest the way the SDK types describe it: camelCase names, enum names in any case.</summary>
+    /// <summary>
+    /// Reads the manifest the way the SDK types describe it: camelCase names, enum names in any case.
+    /// </summary>
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
@@ -23,8 +26,8 @@ public class PluginManifestTests
     /// <returns>The manifest.</returns>
     private static PluginManifest Load()
     {
-        var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "plugin.json"));
-        return JsonSerializer.Deserialize<PluginManifest>(text, Options) ?? throw new InvalidOperationException("The manifest is empty.");
+        return JsonSerializer.Deserialize<PluginManifest>(RepositoryFiles.ShippedManifestText(), Options)
+            ?? throw new InvalidOperationException("The manifest is empty.");
     }
 
     /// <summary>The manifest declares version 2, a registrar plugin, and the id the plugin uses.</summary>
@@ -41,7 +44,10 @@ public class PluginManifestTests
         Assert.True(manifest.ShowInIntegrations);
     }
 
-    /// <summary>The manifest lists exactly the capabilities the class implements: the registrar operations, and none of the optional interfaces the plugin leaves out.</summary>
+    /// <summary>
+    /// The manifest lists exactly the capabilities the class implements: the registrar operations, and none of the
+    /// optional interfaces the plugin leaves out.
+    /// </summary>
     [Fact]
     public void Manifest_CapabilitiesAgreeWithTheInterfaces()
     {
@@ -68,7 +74,8 @@ public class PluginManifestTests
     [Fact]
     public void Plugin_IsBuiltAgainstSdkThree()
     {
-        var sdk = typeof(ResellerClubRegistrar).Assembly.GetReferencedAssemblies().Single(name => name.Name == "Hostpanel.Sdk");
+        var sdk = typeof(ResellerClubRegistrar).Assembly.GetReferencedAssemblies().Single(
+            name => name.Name == "Hostpanel.Sdk");
 
         Assert.Equal(3, sdk.Version?.Major);
     }
@@ -80,10 +87,15 @@ public class PluginManifestTests
         var assemblyVersion = typeof(ResellerClubRegistrar).Assembly.GetName().Version;
 
         Assert.NotNull(assemblyVersion);
-        Assert.Equal(Version.Parse(Load().Version), new Version(assemblyVersion.Major, assemblyVersion.Minor, assemblyVersion.Build));
+        Assert.Equal(
+            Version.Parse(Load().Version),
+            new Version(assemblyVersion.Major, assemblyVersion.Minor, assemblyVersion.Build));
     }
 
-    /// <summary>The settings are typed: the id is required text, the key is a required secret, the address is an optional url and the test switch a boolean.</summary>
+    /// <summary>
+    /// The settings are typed: the id is required text, the key is a required secret, the address is an optional url
+    /// and the test switch a boolean.
+    /// </summary>
     [Fact]
     public void Manifest_DeclaresTypedSettings()
     {
@@ -112,7 +124,9 @@ public class PluginManifestTests
             Assert.Equal(
                 locales["en"].Keys.OrderBy(key => key, StringComparer.Ordinal).ToArray(),
                 texts.Keys.OrderBy(key => key, StringComparer.Ordinal).ToArray());
-            Assert.All(texts.Values, text => Assert.False(string.IsNullOrWhiteSpace(text), $"A text of locale {name} is empty."));
+            Assert.All(
+                texts.Values,
+                text => Assert.False(string.IsNullOrWhiteSpace(text), $"A text of locale {name} is empty."));
         }
     }
 
@@ -131,19 +145,19 @@ public class PluginManifestTests
     }
 
     /// <summary>
-    /// The manifest names a PNG icon inside the package and a hex colour for the fallback block, and the icon file ships
-    /// and is a real PNG of a sensible size.
+    /// The manifest names a PNG icon inside the package and a hex colour for the fallback block, and the icon file
+    /// ships and is a real PNG of a sensible size.
     /// </summary>
     [Fact]
     public void Manifest_IconIsAPngInsideThePackage()
     {
-        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "plugin.json")));
+        using var manifest = JsonDocument.Parse(RepositoryFiles.ShippedManifestText());
         var icon = manifest.RootElement.GetProperty("icon").GetString();
 
         Assert.Equal("assets/icon.png", icon);
         Assert.Matches("^#[0-9a-fA-F]{6}$", manifest.RootElement.GetProperty("color").GetString() ?? string.Empty);
 
-        var path = Path.Combine(AppContext.BaseDirectory, icon);
+        var path = Path.Combine(AppContext.BaseDirectory, icon ?? string.Empty);
         Assert.True(File.Exists(path), "The icon named by plugin.json must ship beside the manifest.");
 
         var bytes = File.ReadAllBytes(path);

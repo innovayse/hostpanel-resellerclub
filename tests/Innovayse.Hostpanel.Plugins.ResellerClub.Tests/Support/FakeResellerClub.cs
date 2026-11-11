@@ -8,9 +8,11 @@ using Hostpanel.Sdk.Plugins.Registrar;
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Support;
 
 /// <summary>
-/// The fake of the ResellerClub API: an <see cref="HttpMessageHandler"/> that keeps the state of a few domains, customers and
+/// The fake of the ResellerClub API: an <see cref="HttpMessageHandler"/> that keeps the state of a few domains,
+/// customers and
 /// contacts and answers the calls the plugin makes the way this plugin assumes ResellerClub does (see the README). It
-/// records every request, charges a balance, and refuses what the real API would refuse, so a test can prove that the plugin
+/// records every request, charges a balance, and refuses what the real API would refuse, so a test can prove that the
+/// plugin
 /// asks before it acts and never repeats a purchase.
 /// </summary>
 internal sealed class FakeResellerClub : HttpMessageHandler
@@ -33,7 +35,9 @@ internal sealed class FakeResellerClub : HttpMessageHandler
     /// <summary>The prefix of every API path.</summary>
     private const string ApiPrefix = "/api/";
 
-    /// <summary>The words of the record types in the path of an add or a remove call, and the type each one stands for.</summary>
+    /// <summary>
+    /// The words of the record types in the path of an add or a remove call, and the type each one stands for.
+    /// </summary>
     private static readonly Dictionary<string, string> RecordTypes = new(StringComparer.Ordinal)
     {
         ["ipv4"] = "A",
@@ -53,7 +57,9 @@ internal sealed class FakeResellerClub : HttpMessageHandler
     /// <summary>The stored contacts: the id to the fields as they were sent.</summary>
     private readonly Dictionary<string, Dictionary<string, string>> _contacts = new(StringComparer.Ordinal);
 
-    /// <summary>The domains held at another registrar that can be transferred in: the name to the authorization code.</summary>
+    /// <summary>
+    /// The domains held at another registrar that can be transferred in: the name to the authorization code.
+    /// </summary>
     private readonly Dictionary<string, string> _external = new(StringComparer.Ordinal);
 
     /// <summary>The next id the fake hands out.</summary>
@@ -74,7 +80,10 @@ internal sealed class FakeResellerClub : HttpMessageHandler
     /// <summary>Gets the top level domains the fake refuses to sell.</summary>
     public HashSet<string> UnsupportedTlds { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>Gets or sets a hook that can answer a request instead of the fake; it returns <see langword="null"/> to let the fake answer.</summary>
+    /// <summary>
+    /// Gets or sets a hook that can answer a request instead of the fake; it returns <see langword="null"/> to let the
+    /// fake answer.
+    /// </summary>
     public Func<RecordedRequest, HttpResponseMessage?>? Interceptor { get; set; }
 
     /// <summary>Gets how many registrations the fake carried out.</summary>
@@ -112,7 +121,9 @@ internal sealed class FakeResellerClub : HttpMessageHandler
         return domain;
     }
 
-    /// <summary>Adds a domain held at another registrar, which the plugin can transfer in with the right code.</summary>
+    /// <summary>
+    /// Adds a domain held at another registrar, which the plugin can transfer in with the right code.
+    /// </summary>
     /// <param name="name">The domain name.</param>
     /// <param name="authorizationCode">The code the other registrar gives.</param>
     public void AddExternalDomain(string name, string authorizationCode)
@@ -161,13 +172,20 @@ internal sealed class FakeResellerClub : HttpMessageHandler
     }
 
     /// <inheritdoc/>
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request,
+        CancellationToken cancellationToken)
     {
         var address = request.RequestUri ?? throw new InvalidOperationException("The request has no address.");
         var body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
         var parsed = HttpUtility.ParseQueryString(body);
-        var fields = parsed.AllKeys.OfType<string>().ToDictionary(key => key, key => parsed.GetValues(key) ?? [], StringComparer.Ordinal);
-        var path = address.AbsolutePath.StartsWith(ApiPrefix, StringComparison.Ordinal) ? address.AbsolutePath[ApiPrefix.Length..] : address.AbsolutePath;
+        var fields = parsed.AllKeys.OfType<string>().ToDictionary(
+            key => key,
+            key => parsed.GetValues(key) ?? [],
+            StringComparer.Ordinal);
+        var path = address.AbsolutePath.StartsWith(
+            ApiPrefix,
+            StringComparison.Ordinal) ? address.AbsolutePath[ApiPrefix.Length..] : address.AbsolutePath;
         var recorded = new RecordedRequest(request.Method, address, path, fields);
         Requests.Add(recorded);
 
@@ -189,7 +207,8 @@ internal sealed class FakeResellerClub : HttpMessageHandler
     /// <returns>The JSON text.</returns>
     public static string Failure(string sentence)
     {
-        return JsonSerializer.Serialize(new Dictionary<string, object> { ["status"] = "ERROR", ["message"] = sentence });
+        return JsonSerializer.Serialize(
+            new Dictionary<string, object> { ["status"] = "ERROR", ["message"] = sentence });
     }
 
     /// <summary>Builds an answer with a JSON body.</summary>
@@ -228,9 +247,14 @@ internal sealed class FakeResellerClub : HttpMessageHandler
             "domains/enable-theft-protection.json" => Change(request, domain => domain.Locked = true),
             "domains/disable-theft-protection.json" => Change(request, domain => domain.Locked = false),
             "domains/modify-privacy-protection.json" => ChangePrivacy(request),
-            "domains/modify-auto-renewal-status.json" => Change(request, domain => domain.Recurring = request.Field("auto-renew") == "true"),
-            "domains/modify-contact.json" => Change(request, domain => domain.ContactId = request.Field("reg-contact-id") ?? string.Empty),
-            "domains/customer-default-ns.json" => Answer(new Dictionary<string, object> { ["ns1"] = DefaultNameserver1, ["ns2"] = DefaultNameserver2 }),
+            "domains/modify-auto-renewal-status.json" => Change(
+                request,
+                domain => domain.Recurring = request.Field("auto-renew") == "true"),
+            "domains/modify-contact.json" => Change(
+                request,
+                domain => domain.ContactId = request.Field("reg-contact-id") ?? string.Empty),
+            "domains/customer-default-ns.json" => Answer(
+                new Dictionary<string, object> { ["ns1"] = DefaultNameserver1, ["ns2"] = DefaultNameserver2 }),
             "customers/search.json" => SearchCustomers(request),
             "customers/signup.json" => Signup(request),
             "contacts/add.json" => AddContact(request),
@@ -396,8 +420,18 @@ internal sealed class FakeResellerClub : HttpMessageHandler
         }
 
         var name = request.Field("domain-name") + "." + tld;
-        var status = _domains.ContainsKey(name) ? "regthroughus" : TakenElsewhere.Contains(name) ? "regthroughothers" : "available";
-        return Answer(new Dictionary<string, object> { [name] = new Dictionary<string, object> { ["status"] = status, ["classkey"] = "domcno" } });
+        var status = "available";
+        if (_domains.ContainsKey(name))
+        {
+            status = "regthroughus";
+        }
+        else if (TakenElsewhere.Contains(name))
+        {
+            status = "regthroughothers";
+        }
+
+        var entry = new Dictionary<string, object> { ["status"] = status, ["classkey"] = "domcno" };
+        return Answer(new Dictionary<string, object> { [name] = entry });
     }
 
     /// <summary>Answers a details call.</summary>
@@ -461,7 +495,11 @@ internal sealed class FakeResellerClub : HttpMessageHandler
         var filter = request.Field("username") ?? string.Empty;
         var rows = _customers
             .Where(customer => customer.Key.Contains(filter, StringComparison.OrdinalIgnoreCase))
-            .Select(customer => new Dictionary<string, object> { ["customer.username"] = customer.Key, ["customer.customerid"] = customer.Value })
+            .Select(customer => new Dictionary<string, object>
+            {
+                ["customer.username"] = customer.Key,
+                ["customer.customerid"] = customer.Value,
+            })
             .ToList();
         return Rows(request, rows);
     }
@@ -472,7 +510,10 @@ internal sealed class FakeResellerClub : HttpMessageHandler
     private HttpResponseMessage Signup(RecordedRequest request)
     {
         var password = request.Field("passwd") ?? string.Empty;
-        var strong = password.Length is >= 8 and <= 15 && password.Any(char.IsUpper) && password.Any(char.IsLower) && password.Any(char.IsDigit);
+        var strong = password.Length is >= 8 and <= 15
+            && password.Any(char.IsUpper)
+            && password.Any(char.IsLower)
+            && password.Any(char.IsDigit);
         if (!strong)
         {
             return Refuse("The password does not meet the rules");
@@ -514,7 +555,9 @@ internal sealed class FakeResellerClub : HttpMessageHandler
             return Refuse("The domain is already registered");
         }
 
-        if (!_customers.ContainsValue(request.Field("customer-id") ?? string.Empty) || !_contacts.ContainsKey(request.Field("reg-contact-id") ?? string.Empty))
+        var knownCustomer = _customers.ContainsValue(request.Field("customer-id") ?? string.Empty);
+        var knownContact = _contacts.ContainsKey(request.Field("reg-contact-id") ?? string.Empty);
+        if (!knownCustomer || !knownContact)
         {
             return Refuse("The customer or the contact does not exist");
         }
@@ -539,7 +582,10 @@ internal sealed class FakeResellerClub : HttpMessageHandler
         return Success(domain.OrderId);
     }
 
-    /// <summary>Answers an incoming transfer: it needs the right authorization code, charges the balance and creates an unfinished order.</summary>
+    /// <summary>
+    /// Answers an incoming transfer: it needs the right authorization code, charges the balance and creates an
+    /// unfinished order.
+    /// </summary>
     /// <param name="request">The request.</param>
     /// <returns>The response.</returns>
     private HttpResponseMessage Transfer(RecordedRequest request)
@@ -572,7 +618,10 @@ internal sealed class FakeResellerClub : HttpMessageHandler
         return Success(domain.OrderId);
     }
 
-    /// <summary>Answers a renewal: the expiry the caller names has to be the registrar's own, the balance is charged and the expiry moves.</summary>
+    /// <summary>
+    /// Answers a renewal: the expiry the caller names has to be the registrar's own, the balance is charged and the
+    /// expiry moves.
+    /// </summary>
     /// <param name="request">The request.</param>
     /// <returns>The response.</returns>
     private HttpResponseMessage Renew(RecordedRequest request)
@@ -651,13 +700,18 @@ internal sealed class FakeResellerClub : HttpMessageHandler
         return Rows(request, rows);
     }
 
-    /// <summary>Answers the adding of a record; a record that is already there is an error, as at the registrar.</summary>
+    /// <summary>
+    /// Answers the adding of a record; a record that is already there is an error, as at the registrar.
+    /// </summary>
     /// <param name="request">The request.</param>
     /// <returns>The response.</returns>
     private HttpResponseMessage AddRecord(RecordedRequest request)
     {
         var domain = ByName(request);
-        var word = request.Path["dns/manage/add-".Length..].Replace("-record.json", string.Empty, StringComparison.Ordinal);
+        var word = request.Path["dns/manage/add-".Length..].Replace(
+            "-record.json",
+            string.Empty,
+            StringComparison.Ordinal);
         if (domain is null || !RecordTypes.TryGetValue(word, out var type))
         {
             return Refuse("The domain is not in the account");
@@ -671,7 +725,11 @@ internal sealed class FakeResellerClub : HttpMessageHandler
         }
 
         var ttl = int.Parse(request.Field("ttl") ?? "14400", CultureInfo.InvariantCulture);
-        int? priority = int.TryParse(request.Field("priority"), NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) ? parsed : null;
+        int? priority = int.TryParse(
+            request.Field("priority"),
+            NumberStyles.None,
+            CultureInfo.InvariantCulture,
+            out var parsed) ? parsed : null;
         domain.Zone.Add(new FakeDnsRecord(type, host, value, ttl, priority));
         return Success(null);
     }
@@ -682,14 +740,18 @@ internal sealed class FakeResellerClub : HttpMessageHandler
     private HttpResponseMessage DeleteRecord(RecordedRequest request)
     {
         var domain = ByName(request);
-        var word = request.Path["dns/manage/delete-".Length..].Replace("-record.json", string.Empty, StringComparison.Ordinal);
+        var word = request.Path["dns/manage/delete-".Length..].Replace(
+            "-record.json",
+            string.Empty,
+            StringComparison.Ordinal);
         if (domain is null || !RecordTypes.TryGetValue(word, out var type))
         {
             return Refuse("The domain is not in the account");
         }
 
         var host = (request.Field("host") ?? string.Empty).ToLowerInvariant();
-        var removed = domain.Zone.RemoveAll(record => record.Type == type && record.Host == host && record.Value == request.Field("value"));
+        var removed = domain.Zone.RemoveAll(
+            record => record.Type == type && record.Host == host && record.Value == request.Field("value"));
         return removed == 0 ? Refuse("The record does not exist") : Success(null);
     }
 }

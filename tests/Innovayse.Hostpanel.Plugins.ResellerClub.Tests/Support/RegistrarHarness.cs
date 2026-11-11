@@ -5,7 +5,8 @@ using Microsoft.Extensions.Configuration;
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Support;
 
 /// <summary>
-/// The plugin wired the way the host wires it, with the real classes and only the outside faked: a fake registrar behind a
+/// The plugin wired the way the host wires it, with the real classes and only the outside faked: a fake registrar
+/// behind a
 /// fake transport and a recording logger. It also builds the connections and the contexts the tests send.
 /// </summary>
 internal sealed class RegistrarHarness
@@ -32,7 +33,9 @@ internal sealed class RegistrarHarness
     public ResellerClubRegistrar Plugin { get; }
 
     /// <summary>Builds the saved account of the fake registrar.</summary>
-    /// <param name="accountName">The reseller id to use; the fake accepts <see cref="FakeResellerClub.UserId"/>.</param>
+    /// <param name="accountName">
+    /// The reseller id to use; the fake accepts <see cref="FakeResellerClub.UserId"/>.
+    /// </param>
     /// <param name="apiKey">The API key to use; the fake accepts <see cref="FakeResellerClub.ApiKey"/>.</param>
     /// <param name="apiUrl">The saved API address, or <see langword="null"/> for the default.</param>
     /// <param name="testMode">The saved test switch.</param>
@@ -72,10 +75,16 @@ internal sealed class RegistrarHarness
     /// <summary>Builds a registration of a new domain.</summary>
     /// <param name="name">The domain name.</param>
     /// <param name="years">The registration period.</param>
-    /// <param name="nameservers">The nameservers; <see langword="null"/> for the sample pair, an empty list for the registrar's own.</param>
+    /// <param name="nameservers">
+    /// The nameservers; <see langword="null"/> for the sample pair, an empty list for the registrar's own.
+    /// </param>
     /// <param name="contact">The registrant; <see langword="null"/> for the sample contact.</param>
     /// <returns>The context.</returns>
-    public static RegistrarRegisterContext Register(string name = "new.example.test", int years = 2, IReadOnlyList<string>? nameservers = null, RegistrarContact? contact = null)
+    public static RegistrarRegisterContext Register(
+        string name = "new.example.test",
+        int years = 2,
+        IReadOnlyList<string>? nameservers = null,
+        RegistrarContact? contact = null)
     {
         return new RegistrarRegisterContext(
             Connection(),

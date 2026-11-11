@@ -1,6 +1,8 @@
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Domain.Enums;
 
-/// <summary>How ResellerClub answered a call, in the terms the plugin works with. The values start at 1 and 0 is not valid.</summary>
+/// <summary>
+/// How ResellerClub answered a call, in the terms the plugin works with. The values start at 1 and 0 is not valid.
+/// </summary>
 public enum ResellerClubOutcome
 {
     /// <summary>ResellerClub did what was asked or gave what was asked for.</summary>

@@ -29,7 +29,10 @@ internal static class ResellerClubReplyReader
         {
             // The clone outlives the document, which is released here.
             var root = new ResellerClubJsonObject(document.RootElement.Clone());
-            var failed = string.Equals(root.Text(ResellerClubFields.Status), ResellerClubFields.StatusError, StringComparison.OrdinalIgnoreCase);
+            var failed = string.Equals(
+                root.Text(ResellerClubFields.Status),
+                ResellerClubFields.StatusError,
+                StringComparison.OrdinalIgnoreCase);
             var sentence = root.Text(ResellerClubFields.Message) ?? root.Text(ResellerClubFields.Error);
             return new ResellerClubReply(root, failed ? sentence : null, failed);
         }

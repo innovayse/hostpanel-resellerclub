@@ -11,7 +11,8 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure;
 
 /// <summary>
 /// Sends one call to ResellerClub over the client the host's transport provides and decides what the answer means: the
-/// reply, a refusal the plugin recognises, or a failure it cannot interpret. Every call is a form POST, so the credentials
+/// reply, a refusal the plugin recognises, or a failure it cannot interpret. Every call is a form POST, so the
+/// credentials
 /// never sit in an address. It logs the path and the HTTP status and nothing the registrar said.
 /// </summary>
 internal sealed class ResellerClubSender
@@ -19,7 +20,9 @@ internal sealed class ResellerClubSender
     /// <summary>The media type the plugin asks ResellerClub to answer in.</summary>
     private const string JsonMediaType = "application/json";
 
-    /// <summary>The first HTTP status of a server error; an answer at or above it says nothing reliable about the work.</summary>
+    /// <summary>
+    /// The first HTTP status of a server error; an answer at or above it says nothing reliable about the work.
+    /// </summary>
     private const int ServerErrorFloor = 500;
 
     /// <summary>The client from the host's transport; the host owns its connection pool.</summary>
@@ -45,8 +48,14 @@ internal sealed class ResellerClubSender
     /// <summary>Sends one call and reads its answer.</summary>
     /// <param name="call">The call.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The reply, or a refusal: an access refusal when the API rejected the credentials, or the reason ResellerClub gave for a refusal the call can answer.</returns>
-    /// <exception cref="ResellerClubApiException">The API answered a server error or throttled the call, answered something that is not JSON, or reported an error in words the plugin does not recognise.</exception>
+    /// <returns>
+    /// The reply, or a refusal: an access refusal when the API rejected the credentials, or the reason ResellerClub
+    /// gave for a refusal the call can answer.
+    /// </returns>
+    /// <exception cref="ResellerClubApiException">
+    /// The API answered a server error or throttled the call, answered something that is not JSON, or reported an error
+    /// in words the plugin does not recognise.
+    /// </exception>
     public async Task<ResellerClubResult<ResellerClubReply>> SendAsync(ResellerClubCall call, CancellationToken ct)
     {
         using var message = new HttpRequestMessage(HttpMethod.Post, _endpoint.AddressOf(call.Path));
@@ -82,17 +91,25 @@ internal sealed class ResellerClubSender
     }
 
     /// <summary>Turns a reported error into a refusal when the plugin recognises it.</summary>
-    /// <param name="call">The call, whose own values are removed from the registrar's sentence before it is classified.</param>
+    /// <param name="call">
+    /// The call, whose own values are removed from the registrar's sentence before it is classified.
+    /// </param>
     /// <param name="reply">The reply that reports the error.</param>
     /// <param name="status">The HTTP status of the answer.</param>
     /// <returns>The refusal.</returns>
     /// <exception cref="ResellerClubApiException">The sentence fits no reason the call can answer.</exception>
     private ResellerClubResult<ResellerClubReply> Refuse(ResellerClubCall call, ResellerClubReply reply, int status)
     {
-        var reason = ResellerClubRefusals.Classify(reply.ErrorText, call.Fields.Select(field => field.Value), call.Refusable);
+        var reason = ResellerClubRefusals.Classify(
+            reply.ErrorText,
+            call.Fields.Select(field => field.Value),
+            call.Refusable);
         if (reason is not { } known)
         {
-            throw new ResellerClubApiException(call.Path, status, "the registrar reported an error this plugin does not recognise");
+            throw new ResellerClubApiException(
+                call.Path,
+                status,
+                "the registrar reported an error this plugin does not recognise");
         }
 
         _logger.LogInformation("ResellerClub {Path} was refused ({Reason}).", call.Path, known);

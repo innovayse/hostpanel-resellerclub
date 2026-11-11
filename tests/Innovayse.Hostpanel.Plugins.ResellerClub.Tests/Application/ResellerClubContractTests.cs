@@ -6,7 +6,8 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Application;
 
 /// <summary>
 /// The promises of <see cref="IRegistrarOperationsPlugin"/> that the compiler cannot see, checked with the SDK's own
-/// <see cref="RegistrarContract"/> against a fake registrar that keeps state, charges a balance and refuses what the real
+/// <see cref="RegistrarContract"/> against a fake registrar that keeps state, charges a balance and refuses what the
+/// real
 /// one would refuse (a second registration, a renewal with a stale expiry, a record that is already there).
 /// </summary>
 public sealed class ResellerClubContractTests
@@ -32,7 +33,11 @@ public sealed class ResellerClubContractTests
     [Fact]
     public async Task Register_Repeated_RegistersOnceAndKeepsTheReference()
     {
-        var first = await RegistrarContract.AssertRegisterIsIdempotentAsync(Harness.Plugin, RegistrarHarness.Register(), 3, CancellationToken.None);
+        var first = await RegistrarContract.AssertRegisterIsIdempotentAsync(
+            Harness.Plugin,
+            RegistrarHarness.Register(),
+            3,
+            CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
         Assert.Equal(Harness.Fake.Find("new.example.test")?.OrderId, first.Value?.RegistrarRef);
@@ -45,24 +50,43 @@ public sealed class ResellerClubContractTests
     public async Task Transfer_Repeated_StartsOnceAndKeepsTheReference()
     {
         Harness.Fake.AddExternalDomain("moved.example.test", "Sample-Auth-9001");
-        var context = new RegistrarTransferContext(RegistrarHarness.Connection(), "moved.example.test", "Sample-Auth-9001", false, FakeResellerClub.SampleContact());
+        var context = new RegistrarTransferContext(
+            RegistrarHarness.Connection(),
+            "moved.example.test",
+            "Sample-Auth-9001",
+            false,
+            FakeResellerClub.SampleContact());
 
-        var first = await RegistrarContract.AssertTransferIsIdempotentAsync(Harness.Plugin, context, 3, CancellationToken.None);
+        var first = await RegistrarContract.AssertTransferIsIdempotentAsync(
+            Harness.Plugin,
+            context,
+            3,
+            CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
         Assert.True(first.Value?.RequiresPolling);
         Assert.Equal(1, Harness.Fake.TransferCalls);
     }
 
-    /// <summary>A repeated renewal renews once: the registrar's own expiry tells the repeat from a second renewal.</summary>
+    /// <summary>
+    /// A repeated renewal renews once: the registrar's own expiry tells the repeat from a second renewal.
+    /// </summary>
     [Fact]
     public async Task Renew_Repeated_RenewsOnce()
     {
         var domain = Harness.Fake.AddDomain("held.example.test", FakeResellerClub.Now.AddMonths(6));
         var expiry = domain.ExpiresAt;
-        var context = new RegistrarRenewContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), 2, expiry);
+        var context = new RegistrarRenewContext(
+            RegistrarHarness.Connection(),
+            RegistrarHarness.Domain(domain),
+            2,
+            expiry);
 
-        var first = await RegistrarContract.AssertRenewIsIdempotentAsync(Harness.Plugin, context, 3, CancellationToken.None);
+        var first = await RegistrarContract.AssertRenewIsIdempotentAsync(
+            Harness.Plugin,
+            context,
+            3,
+            CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
         Assert.Equal(1, Harness.Fake.RenewCalls);
@@ -74,9 +98,16 @@ public sealed class ResellerClubContractTests
     public async Task SetNameservers_Repeated_ChangesOnce()
     {
         var domain = Harness.Fake.AddDomain("held.example.test", FakeResellerClub.Now.AddYears(1));
-        var context = new RegistrarNameserversContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), ["ns1.example.test", "ns2.example.test"]);
+        var context = new RegistrarNameserversContext(
+            RegistrarHarness.Connection(),
+            RegistrarHarness.Domain(domain),
+            ["ns1.example.test", "ns2.example.test"]);
 
-        var first = await RegistrarContract.AssertSetNameserversIsIdempotentAsync(Harness.Plugin, context, 3, CancellationToken.None);
+        var first = await RegistrarContract.AssertSetNameserversIsIdempotentAsync(
+            Harness.Plugin,
+            context,
+            3,
+            CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
         Assert.Equal(new[] { "ns1.example.test", "ns2.example.test" }, domain.Nameservers);
@@ -140,14 +171,20 @@ public sealed class ResellerClubContractTests
     {
         var domain = Harness.Fake.AddDomain("held.example.test", FakeResellerClub.Now.AddYears(1));
 
-        var first = await RegistrarContract.AssertInitiateOutgoingTransferIsIdempotentAsync(Harness.Plugin, RegistrarHarness.DomainContext(domain), 3, CancellationToken.None);
+        var first = await RegistrarContract.AssertInitiateOutgoingTransferIsIdempotentAsync(
+            Harness.Plugin,
+            RegistrarHarness.DomainContext(domain),
+            3,
+            CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
         Assert.False(domain.Locked);
         Assert.Equal(1, Harness.Fake.Count("domains/disable-theft-protection.json"));
     }
 
-    /// <summary>A repeated contact change stores one new contact: the contact read back is the one that was sent.</summary>
+    /// <summary>
+    /// A repeated contact change stores one new contact: the contact read back is the one that was sent.
+    /// </summary>
     [Fact]
     public async Task SetContact_Repeated_StoresOneContact()
     {
@@ -182,7 +219,9 @@ public sealed class ResellerClubContractTests
         Assert.Single(domain.Zone);
     }
 
-    /// <summary>A repeated record update succeeds every time although the record no longer matches the old content.</summary>
+    /// <summary>
+    /// A repeated record update succeeds every time although the record no longer matches the old content.
+    /// </summary>
     [Fact]
     public async Task UpdateDnsRecord_Repeated_ChangesOnce()
     {
@@ -192,7 +231,11 @@ public sealed class ResellerClubContractTests
 
         var first = await RegistrarContract.AssertUpdateDnsRecordIsIdempotentAsync(
             Harness.Plugin,
-            new RegistrarDnsRecordUpdateContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), current, current with { Value = "192.0.2.2" }),
+            new RegistrarDnsRecordUpdateContext(
+                RegistrarHarness.Connection(),
+                RegistrarHarness.Domain(domain),
+                current,
+                current with { Value = "192.0.2.2" }),
             3,
             CancellationToken.None);
 
@@ -200,7 +243,9 @@ public sealed class ResellerClubContractTests
         Assert.Equal("192.0.2.2", Assert.Single(domain.Zone).Value);
     }
 
-    /// <summary>A repeated record removal succeeds every time, and never answers not found for a record that is gone.</summary>
+    /// <summary>
+    /// A repeated record removal succeeds every time, and never answers not found for a record that is gone.
+    /// </summary>
     [Fact]
     public async Task DeleteDnsRecord_Repeated_RemovesOnce()
     {
@@ -210,7 +255,10 @@ public sealed class ResellerClubContractTests
 
         var first = await RegistrarContract.AssertDeleteDnsRecordIsIdempotentAsync(
             Harness.Plugin,
-            new RegistrarDnsRecordRemovalContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), record),
+            new RegistrarDnsRecordRemovalContext(
+                RegistrarHarness.Connection(),
+                RegistrarHarness.Domain(domain),
+                record),
             3,
             CancellationToken.None);
 
@@ -218,20 +266,31 @@ public sealed class ResellerClubContractTests
         Assert.Empty(domain.Zone);
     }
 
-    /// <summary>Every read of a domain the registrar holds answers a value, and the operations the plugin does not offer answer not supported.</summary>
+    /// <summary>
+    /// Every read of a domain the registrar holds answers a value, and the operations the plugin does not offer answer
+    /// not supported.
+    /// </summary>
     [Fact]
     public async Task Reads_OfAHeldDomain_AnswerValues()
     {
         var domain = Harness.Fake.AddDomain("held.example.test", FakeResellerClub.Now.AddYears(1));
 
-        await RegistrarContract.AssertReadsAnswerValuesAsync(Harness.Plugin, RegistrarHarness.DomainContext(domain), CancellationToken.None);
+        await RegistrarContract.AssertReadsAnswerValuesAsync(
+            Harness.Plugin,
+            RegistrarHarness.DomainContext(domain),
+            CancellationToken.None);
     }
 
-    /// <summary>Every read and every change on a domain the registrar does not hold answers not found, and none of them throws.</summary>
+    /// <summary>
+    /// Every read and every change on a domain the registrar does not hold answers not found, and none of them throws.
+    /// </summary>
     [Fact]
     public async Task UnknownDomain_IsNotFoundEverywhere()
     {
-        await RegistrarContract.AssertUnknownDomainIsNotFoundAsync(Harness.Plugin, RegistrarHarness.UnknownDomain(), CancellationToken.None);
+        await RegistrarContract.AssertUnknownDomainIsNotFoundAsync(
+            Harness.Plugin,
+            RegistrarHarness.UnknownDomain(),
+            CancellationToken.None);
     }
 
     /// <summary>The connection test answers connected with the number of domains, and never throws.</summary>

@@ -6,7 +6,9 @@ internal sealed class FakeDomain
     /// <summary>Initializes the order.</summary>
     /// <param name="orderId">The order id.</param>
     /// <param name="name">The domain name, in lower case.</param>
-    /// <param name="expiresAt">When the registration ends, or <see langword="null"/> for an order that has no expiry yet.</param>
+    /// <param name="expiresAt">
+    /// When the registration ends, or <see langword="null"/> for an order that has no expiry yet.
+    /// </param>
     public FakeDomain(string orderId, string name, DateTimeOffset? expiresAt)
     {
         OrderId = orderId;

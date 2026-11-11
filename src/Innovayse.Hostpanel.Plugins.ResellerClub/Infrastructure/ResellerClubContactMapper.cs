@@ -5,7 +5,9 @@ using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Json;
 
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure;
 
-/// <summary>Converts a registrant contact between the host's shape and ResellerClub's, in both directions and in the one place.</summary>
+/// <summary>
+/// Converts a registrant contact between the host's shape and ResellerClub's, in both directions and in the one place.
+/// </summary>
 internal static class ResellerClubContactMapper
 {
     /// <summary>The separator between the first and the last name.</summary>
@@ -28,7 +30,7 @@ internal static class ResellerClubContactMapper
         var fields = new List<KeyValuePair<string, string>>
         {
             Pair(ResellerClubFields.Name, ResellerClubContacts.FullName(contact)),
-            Pair(ResellerClubFields.Company, string.IsNullOrWhiteSpace(contact.Organization) ? ResellerClubContacts.NoCompany : contact.Organization.Trim()),
+            Pair(ResellerClubFields.Company, CompanyOf(contact)),
             Pair(ResellerClubFields.Email, contact.Email.Trim()),
             Pair(ResellerClubFields.AddressLine1, contact.Address1.Trim()),
         };
@@ -62,6 +64,8 @@ internal static class ResellerClubContactMapper
         var first = split < 0 ? name : name[..split];
         var last = split < 0 ? string.Empty : name[(split + 1)..].Trim();
         var company = wire.Text(ResellerClubFields.Company)?.Trim();
+        var isPrivatePerson = string.IsNullOrEmpty(company)
+            || string.Equals(company, ResellerClubContacts.NoCompany, StringComparison.OrdinalIgnoreCase);
         var address2 = wire.Text(ResellerClubFields.ContactAddress2)?.Trim();
         var countryCode = wire.Text(ResellerClubFields.ContactPhoneCountryCode)?.Trim();
         var number = wire.Text(ResellerClubFields.ContactPhone)?.Trim();
@@ -71,7 +75,7 @@ internal static class ResellerClubContactMapper
         return new RegistrarContact(
             first,
             last,
-            string.IsNullOrEmpty(company) || string.Equals(company, ResellerClubContacts.NoCompany, StringComparison.OrdinalIgnoreCase) ? null : company,
+            isPrivatePerson ? null : company,
             email,
             phone,
             (wire.Text(ResellerClubFields.ContactAddress1) ?? string.Empty).Trim(),
@@ -80,6 +84,16 @@ internal static class ResellerClubContactMapper
             (wire.Text(ResellerClubFields.State) ?? string.Empty).Trim(),
             (wire.Text(ResellerClubFields.ContactPostalCode) ?? string.Empty).Trim(),
             (wire.Text(ResellerClubFields.Country) ?? string.Empty).Trim());
+    }
+
+    /// <summary>Writes the organization of a contact: the registrar's placeholder for a private person.</summary>
+    /// <param name="contact">The contact.</param>
+    /// <returns>The organization, or <see cref="ResellerClubContacts.NoCompany"/>.</returns>
+    private static string CompanyOf(RegistrarContact contact)
+    {
+        return string.IsNullOrWhiteSpace(contact.Organization)
+            ? ResellerClubContacts.NoCompany
+            : contact.Organization.Trim();
     }
 
     /// <summary>Builds one field.</summary>

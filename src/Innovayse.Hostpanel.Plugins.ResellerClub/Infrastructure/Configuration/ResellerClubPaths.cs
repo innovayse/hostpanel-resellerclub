@@ -1,6 +1,9 @@
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Configuration;
 
-/// <summary>The paths of the ResellerClub HTTP API calls the plugin makes, relative to the API address. Every path is an assumption to confirm in the sandbox (see the README).</summary>
+/// <summary>
+/// The paths of the ResellerClub HTTP API calls the plugin makes, relative to the API address. Every path is an
+/// assumption to confirm in the sandbox (see the README).
+/// </summary>
 internal static class ResellerClubPaths
 {
     /// <summary>Searches the domain orders of the account.</summary>

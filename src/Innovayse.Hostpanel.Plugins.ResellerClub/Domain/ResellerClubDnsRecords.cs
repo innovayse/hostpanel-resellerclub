@@ -5,7 +5,8 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Domain;
 
 /// <summary>
 /// The rules about the DNS records the plugin manages: which types it can add and remove, what a well formed record is,
-/// and when two records are the same one. A record is found by type, host and value, because the host keeps no id of its own.
+/// and when two records are the same one. A record is found by type, host and value, because the host keeps no id of
+/// its own.
 /// </summary>
 public static class ResellerClubDnsRecords
 {
@@ -16,7 +17,8 @@ public static class ResellerClubDnsRecords
     private const char RootLabel = '.';
 
     /// <summary>
-    /// The record types the plugin reads and changes. SRV is left out: the host's record has a priority but no weight or
+    /// The record types the plugin reads and changes. SRV is left out: the host's record has a priority but no weight
+    /// or
     /// port, which ResellerClub requires, so the plugin cannot write one without inventing the missing parts.
     /// </summary>
     public static readonly IReadOnlyList<RegistrarDnsRecordType> SupportedTypes =
@@ -29,12 +31,19 @@ public static class ResellerClubDnsRecords
         RegistrarDnsRecordType.Ns,
     ];
 
-    /// <summary>Tells whether a record is one the plugin can send: a supported type, a host, a value, a time to live and, for MX, a priority.</summary>
+    /// <summary>
+    /// Tells whether a record is one the plugin can send: a supported type, a host, a value, a time to live and, for
+    /// MX, a priority.
+    /// </summary>
     /// <param name="record">The record.</param>
     /// <returns><see langword="true"/> when the record is well formed.</returns>
     public static bool IsWellFormed(RegistrarDnsRecord record)
     {
-        if (!SupportedTypes.Contains(record.Type) || string.IsNullOrWhiteSpace(record.Host) || string.IsNullOrWhiteSpace(record.Value) || record.Ttl < 0)
+        var complete = SupportedTypes.Contains(record.Type)
+            && !string.IsNullOrWhiteSpace(record.Host)
+            && !string.IsNullOrWhiteSpace(record.Value)
+            && record.Ttl >= 0;
+        if (!complete)
         {
             return false;
         }
@@ -42,7 +51,10 @@ public static class ResellerClubDnsRecords
         return record.Type != RegistrarDnsRecordType.Mx || record.Priority is >= 0;
     }
 
-    /// <summary>Writes a host name the way records are compared and sent: trimmed, in lower case, with the zone itself as <see cref="ApexHost"/>.</summary>
+    /// <summary>
+    /// Writes a host name the way records are compared and sent: trimmed, in lower case, with the zone itself as
+    /// <see cref="ApexHost"/>.
+    /// </summary>
     /// <param name="host">The host name; may be <see langword="null"/> or empty for the zone itself.</param>
     /// <returns>The host name.</returns>
     public static string HostOf(string? host)
@@ -51,7 +63,10 @@ public static class ResellerClubDnsRecords
         return trimmed.Length == 0 ? ApexHost : trimmed;
     }
 
-    /// <summary>Tells whether two records have the same type, host and value. A text record's value is compared exactly; any other value ignores case and a trailing dot.</summary>
+    /// <summary>
+    /// Tells whether two records have the same type, host and value. A text record's value is compared exactly; any
+    /// other value ignores case and a trailing dot.
+    /// </summary>
     /// <param name="first">One record.</param>
     /// <param name="second">The other record.</param>
     /// <returns><see langword="true"/> when they are the same record.</returns>
@@ -67,6 +82,9 @@ public static class ResellerClubDnsRecords
             return string.Equals(first.Value.Trim(), second.Value.Trim(), StringComparison.Ordinal);
         }
 
-        return string.Equals(first.Value.Trim().TrimEnd(RootLabel), second.Value.Trim().TrimEnd(RootLabel), StringComparison.OrdinalIgnoreCase);
+        return string.Equals(
+            first.Value.Trim().TrimEnd(RootLabel),
+            second.Value.Trim().TrimEnd(RootLabel),
+            StringComparison.OrdinalIgnoreCase);
     }
 }

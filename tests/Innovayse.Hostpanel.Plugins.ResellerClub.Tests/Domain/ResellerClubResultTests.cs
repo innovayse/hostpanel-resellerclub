@@ -13,14 +13,16 @@ public sealed class ResellerClubResultTests
     {
         Assert.Equal(0, ResellerClubResult<int>.Ok(0).Value);
         Assert.Throws<InvalidOperationException>(() => ResellerClubResult<int>.NotFound().Value);
-        Assert.Throws<InvalidOperationException>(() => ResellerClubResult<int>.Refused(RegistrarRefusalReason.Other).Value);
+        Assert.Throws<InvalidOperationException>(
+            () => ResellerClubResult<int>.Refused(RegistrarRefusalReason.Other).Value);
     }
 
     /// <summary>A failure is carried to a result of another type unchanged, and a success cannot be carried.</summary>
     [Fact]
     public void Unfinished_CarriesAFailureOnly()
     {
-        var refused = ResellerClubResult<int>.Unfinished(ResellerClubResult.Refuse(RegistrarRefusalReason.InsufficientFunds));
+        var refused = ResellerClubResult<int>.Unfinished(
+            ResellerClubResult.Refuse(RegistrarRefusalReason.InsufficientFunds));
         var missing = ResellerClubResult<string>.Unfinished(ResellerClubResult<int>.NotFound());
 
         Assert.Equal(ResellerClubOutcome.Refused, refused.Outcome);

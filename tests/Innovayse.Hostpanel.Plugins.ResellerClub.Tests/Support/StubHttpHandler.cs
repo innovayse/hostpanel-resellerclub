@@ -1,6 +1,9 @@
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Support;
 
-/// <summary>A handler that answers every request with what a function says, so a test can arrange any answer of the registrar, including a broken one.</summary>
+/// <summary>
+/// A handler that answers every request with what a function says, so a test can arrange any answer of the registrar,
+/// including a broken one.
+/// </summary>
 internal sealed class StubHttpHandler : HttpMessageHandler
 {
     /// <summary>The function that makes the answer.</summary>
@@ -14,7 +17,9 @@ internal sealed class StubHttpHandler : HttpMessageHandler
     }
 
     /// <inheritdoc/>
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request,
+        CancellationToken cancellationToken)
     {
         return Task.FromResult(_answer(request));
     }

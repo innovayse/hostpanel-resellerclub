@@ -7,13 +7,18 @@ using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Json;
 
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure;
 
-/// <summary>Reads the answer of a details call into a <see cref="ResellerClubDomain"/>, in the one place the shape of that answer is known.</summary>
+/// <summary>
+/// Reads the answer of a details call into a <see cref="ResellerClubDomain"/>, in the one place the shape of that
+/// answer is known.
+/// </summary>
 internal static class ResellerClubDomainReader
 {
     /// <summary>The most nameservers a domain can have at ResellerClub.</summary>
     private const int MaxNameservers = 13;
 
-    /// <summary>The last moment a <see cref="DateTimeOffset"/> can hold, as seconds since the Unix epoch (the end of year 9999).</summary>
+    /// <summary>
+    /// The last moment a <see cref="DateTimeOffset"/> can hold, as seconds since the Unix epoch (the end of year 9999).
+    /// </summary>
     private const long MaxUnixSeconds = 253402300799L;
 
     /// <summary>The HTTP status reported when an answer is unusable; the call itself was an ordinary success.</summary>
@@ -21,9 +26,15 @@ internal static class ResellerClubDomainReader
 
     /// <summary>Reads one details answer.</summary>
     /// <param name="root">The answer.</param>
-    /// <param name="expectedOrderId">The order the call asked about; an answer about another order is refused, so a misrouted answer is never mistaken for it.</param>
+    /// <param name="expectedOrderId">
+    /// The order the call asked about; an answer about another order is refused, so a misrouted answer is never
+    /// mistaken for it.
+    /// </param>
     /// <returns>The domain order.</returns>
-    /// <exception cref="ResellerClubApiException">The answer is about another order, lacks the name or the status, or holds a status or an expiry the plugin does not understand.</exception>
+    /// <exception cref="ResellerClubApiException">
+    /// The answer is about another order, lacks the name or the status, or holds a status or an expiry the plugin does
+    /// not understand.
+    /// </exception>
     public static ResellerClubDomain Read(ResellerClubJsonObject root, string expectedOrderId)
     {
         if (!string.Equals(root.Text(ResellerClubFields.DetailsOrderId), expectedOrderId, StringComparison.Ordinal))
@@ -48,7 +59,8 @@ internal static class ResellerClubDomainReader
             ReadExpiry(root),
             root.Flag(ResellerClubFields.Recurring),
             root.Flag(ResellerClubFields.IsPrivacyProtected),
-            locks?.Any(entry => string.Equals(entry, ResellerClubFields.TransferLock, StringComparison.OrdinalIgnoreCase)),
+            locks?.Any(
+                entry => string.Equals(entry, ResellerClubFields.TransferLock, StringComparison.OrdinalIgnoreCase)),
             ReadNameservers(root),
             string.IsNullOrWhiteSpace(customerId) ? null : customerId.Trim(),
             string.IsNullOrWhiteSpace(secret) ? null : new RegistrarEppCode(secret),

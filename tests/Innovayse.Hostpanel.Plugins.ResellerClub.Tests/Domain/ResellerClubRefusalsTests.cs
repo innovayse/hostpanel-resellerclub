@@ -27,7 +27,10 @@ public sealed class ResellerClubRefusalsTests
         Assert.Equal(expected, ResellerClubRefusals.Classify(sentence, [], Registration));
     }
 
-    /// <summary>A reason the call cannot answer is not chosen, so a sentence about a transfer does not become a refusal of a registration.</summary>
+    /// <summary>
+    /// A reason the call cannot answer is not chosen, so a sentence about a transfer does not become a refusal of a
+    /// registration.
+    /// </summary>
     [Fact]
     public void Classify_IgnoresReasonsTheCallCannotAnswer()
     {
@@ -42,20 +45,34 @@ public sealed class ResellerClubRefusalsTests
         Assert.Null(ResellerClubRefusals.Classify(null, [], Registration));
     }
 
-    /// <summary>The caller's own values are removed first, so a marker word inside a domain or a company is not read as the reason.</summary>
+    /// <summary>
+    /// The caller's own values are removed first, so a marker word inside a domain or a company is not read as the
+    /// reason.
+    /// </summary>
     [Fact]
     public void Classify_RemovesTheCallersValues()
     {
-        Assert.Null(ResellerClubRefusals.Classify("Failed for insufficient-funds.example.test", ["insufficient-funds.example.test"], Registration));
+        Assert.Null(
+            ResellerClubRefusals.Classify(
+                "Failed for insufficient-funds.example.test",
+                ["insufficient-funds.example.test"],
+                Registration));
         Assert.Equal(
             RegistrarRefusalReason.InsufficientFunds,
-            ResellerClubRefusals.Classify("Failed for insufficient-funds.example.test: insufficient funds", ["insufficient-funds.example.test"], Registration));
+            ResellerClubRefusals.Classify(
+                "Failed for insufficient-funds.example.test: insufficient funds",
+                ["insufficient-funds.example.test"],
+                Registration));
     }
 
-    /// <summary>A caller value shorter than four characters is not removed, so it cannot cut a marker word apart.</summary>
+    /// <summary>
+    /// A caller value shorter than four characters is not removed, so it cannot cut a marker word apart.
+    /// </summary>
     [Fact]
     public void Classify_KeepsWordsAroundShortValues()
     {
-        Assert.Equal(RegistrarRefusalReason.ContactInvalid, ResellerClubRefusals.Classify("Invalid contact", ["con"], Registration));
+        Assert.Equal(
+            RegistrarRefusalReason.ContactInvalid,
+            ResellerClubRefusals.Classify("Invalid contact", ["con"], Registration));
     }
 }

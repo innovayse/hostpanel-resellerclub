@@ -9,6 +9,7 @@
   "category": "Domain Registrars",
   "color": "#6d5ef6",
   "tags": ["domains", "registrar", "reseller", "dns", "resellerclub"],
+  "icon": "assets/icon.png",
   "entryPoint": "Innovayse.Hostpanel.Plugins.ResellerClub.Application.ResellerClubRegistrar",
   "sdkVersion": "1.0",
   "license": "Proprietary",

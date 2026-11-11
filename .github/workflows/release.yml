@@ -160,18 +160,20 @@ jobs:
 
       # The plugin is built and staged here, in the job that has no secret, so no code of the plugin ever runs in a
       # job that holds the signing key. The release job only signs what this job produced.
-      - name: Stage the package folder (the assembly, the manifest, the changelog and the screenshots, nothing else)
+      - name: Stage the package folder (the assembly, the manifest, the changelog, the icon and the screenshots, nothing else)
         run: |
           set -eu
           mkdir -p "dist/$PLUGIN_ID"
           cp "$PROJECT_DIR/bin/Release/net8.0/Innovayse.Hostpanel.Plugins.ResellerClub.dll" "dist/$PLUGIN_ID/"
           cp "$PROJECT_DIR/plugin.json" "dist/$PLUGIN_ID/"
           cp CHANGELOG.md "dist/$PLUGIN_ID/"
+          mkdir -p "dist/$PLUGIN_ID/assets"
+          cp "$PROJECT_DIR/assets/icon.png" "dist/$PLUGIN_ID/assets/"
           mkdir -p "dist/$PLUGIN_ID/screenshots"
           cp screenshots/*.webp "dist/$PLUGIN_ID/screenshots/"
           count=$(find "dist/$PLUGIN_ID" -type f | wc -l)
-          if [ "$count" -ne "$((3 + $(ls screenshots/*.webp | wc -l)))" ]; then
-            echo "Expected the assembly, the manifest, the changelog and the screenshots only, found $count files."
+          if [ "$count" -ne "$((4 + $(ls screenshots/*.webp | wc -l)))" ]; then
+            echo "Expected the assembly, the manifest, the changelog, the icon and the screenshots only, found $count files."
             exit 1
           fi
 

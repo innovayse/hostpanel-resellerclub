@@ -56,11 +56,13 @@ jobs:
           cp "$out/Innovayse.Hostpanel.Plugins.ResellerClub.dll" dist/resellerclub/
           cp "$PROJECT_DIR/plugin.json" dist/resellerclub/
           cp CHANGELOG.md dist/resellerclub/
+          mkdir -p dist/resellerclub/assets
+          cp "$PROJECT_DIR/assets/icon.png" dist/resellerclub/assets/
           mkdir -p dist/resellerclub/screenshots
           cp screenshots/*.webp dist/resellerclub/screenshots/
           count=$(find dist/resellerclub -type f | wc -l)
-          if [ "$count" -ne "$((3 + $(ls screenshots/*.webp | wc -l)))" ]; then
-            echo "Expected the assembly, the manifest, the changelog and the screenshots only, found $count files."
+          if [ "$count" -ne "$((4 + $(ls screenshots/*.webp | wc -l)))" ]; then
+            echo "Expected the assembly, the manifest, the changelog, the icon and the screenshots only, found $count files."
             exit 1
           fi
           if [ -e "$out/Hostpanel.Sdk.dll" ]; then

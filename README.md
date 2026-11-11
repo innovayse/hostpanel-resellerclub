@@ -104,6 +104,7 @@ src/Innovayse.Hostpanel.Plugins.ResellerClub/
   Application/       ResellerClubRegistrar (the entry point), Interfaces/IResellerClubApi (the port)
   Infrastructure/    ResellerClubApiClient and the sender, mappers, Configuration/ (paths, fields, endpoint), Json/, Exceptions/
   plugin.json        the manifest shipped in the package
+  assets/icon.png    the plugin icon named by "icon" in plugin.json (the official logo, a 360 by 80 PNG)
 screenshots/         the cover and the screenshots the marketplace shows (WebP, 1600 by 1000), shipped in the package
 design/              the editable SVG sources of every image in screenshots/ (not packaged)
 tests/Innovayse.Hostpanel.Plugins.ResellerClub.Tests/   mirrors src/, plus Architecture/ and Support/
@@ -119,16 +120,16 @@ Releases follow `rules/plugin.md`: raise `<Version>` in the project file and `ve
 section `## [X.Y.Z]`, merge to `main` once `ci.yml` is green, then push the tag `vX.Y.Z`. `release.yml` builds, tests, waits
 for a reviewer on the protected `release` environment, signs the package with the environment secrets and publishes it.
 The plugin id `resellerclub` must exist under the official publisher before the first upload. The package holds the
-assembly, `plugin.json`, `CHANGELOG.md` and the `screenshots/` images.
+assembly, `plugin.json`, `CHANGELOG.md`, `assets/icon.png` and the `screenshots/` images.
 
 ## Brand assets
 
-The ResellerClub logo shown in `screenshots/` (and its sources in `design/`) is the official logo from ResellerClub's own
-website, used unaltered (colours and shape) only to identify the service this plugin connects to. It is a trademark of its
-owner, and the plugin is not made, endorsed or sponsored by ResellerClub. The vendor publishes the logo only as a raster image
-and offers no official vector file, so the plugin ships **no `assets/icon.svg`** and `plugin.json` names no icon: the card
-uses the colour block, `#6d5ef6`, taken from the logo. An icon is added when an official vector mark is available; it is never
-traced or redrawn.
+The ResellerClub logo is the official one from ResellerClub's own website
+(`https://www.resellerclub.com/wp-content/uploads/2026/07/resellerclub-logo-2.png`, a 360 by 80 PNG), used unaltered (colours
+and shape) as the plugin icon `assets/icon.png` and in the cover and screenshots in `screenshots/` (their sources are in
+`design/`). It is a trademark of its owner. It identifies the service this plugin connects to and implies no endorsement; the
+plugin is not made, endorsed or sponsored by ResellerClub. The vendor publishes the logo only as a raster image and no vector
+file, so the icon is a PNG and is never traced or redrawn.
 
 ## Assumptions to verify in the sandbox
 

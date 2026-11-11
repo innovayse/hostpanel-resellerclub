@@ -131,15 +131,29 @@ public class PluginManifestTests
     }
 
     /// <summary>
-    /// The manifest names no icon file: the vendor publishes its logo only as a raster image, and an SVG icon may not embed
-    /// one, so the card falls back to the colour block, which must be a hex colour.
+    /// The manifest names a PNG icon inside the package and a hex colour for the fallback block, and the icon file ships
+    /// and is a real PNG of a sensible size.
     /// </summary>
     [Fact]
-    public void Manifest_HasAHexColourAndNoIconFile()
+    public void Manifest_IconIsAPngInsideThePackage()
     {
         using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "plugin.json")));
+        var icon = manifest.RootElement.GetProperty("icon").GetString();
 
-        Assert.False(manifest.RootElement.TryGetProperty("icon", out _));
+        Assert.Equal("assets/icon.png", icon);
         Assert.Matches("^#[0-9a-fA-F]{6}$", manifest.RootElement.GetProperty("color").GetString() ?? string.Empty);
+
+        var path = Path.Combine(AppContext.BaseDirectory, icon);
+        Assert.True(File.Exists(path), "The icon named by plugin.json must ship beside the manifest.");
+
+        var bytes = File.ReadAllBytes(path);
+        Assert.InRange(bytes.Length, 1, 256 * 1024);
+        Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, bytes[..8]);
+
+        // The IHDR chunk follows the signature: width and height are big endian 32 bit numbers at offsets 16 and 20.
+        var width = (bytes[16] << 24) | (bytes[17] << 16) | (bytes[18] << 8) | bytes[19];
+        var height = (bytes[20] << 24) | (bytes[21] << 16) | (bytes[22] << 8) | bytes[23];
+        Assert.InRange(width, 1, 8000);
+        Assert.InRange(height, 1, 8000);
     }
 }

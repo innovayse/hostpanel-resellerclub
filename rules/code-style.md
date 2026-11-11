@@ -48,8 +48,12 @@ Enforced by `.editorconfig` (`csharp_prefer_braces = true:error`, `IDE0011` as a
   happens in one place, in the Domain, with a test.
 - **Logging is structured.** `ILogger<T>`; message templates with named placeholders; never
   string interpolation; never an API key, an authorization code, a contact detail or a registrar response body.
-- **Exceptions are for faults.** A vendor refusal becomes a typed exception carrying a short
-  code and the HTTP status, never the response body. No `catch (Exception)` that swallows.
+- **Exceptions are for faults.** An answer the plugin cannot use becomes a typed exception carrying a fault
+  kind (an enum) and the HTTP status, never the response body. No `catch (Exception)` that swallows.
+- **Wrapping.** A line is at most 120 characters. Break after an opening bracket or a comma, never before `=>`, never inside
+  generic brackets (shorten the name or use an alias on one line), and put one argument per line, aligned. A lambda stays on the
+  line of its call, a collection expression starts on the line of its `=` or `return`, and a doc comment is filled greedily
+  to the limit, so no line ends early with the next word still fitting.
 - **Time comes from `TimeProvider`**, never `DateTime.UtcNow`, so tests control it.
 - **Randomness for anything secret** comes from `RandomNumberGenerator`.
 

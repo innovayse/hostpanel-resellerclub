@@ -13,7 +13,7 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Domain;
 /// <param name="ContactId">
 /// The registrar's id of the contact used for the registrant, administrative, technical and billing roles.
 /// </param>
-public sealed record ResellerClubTransferRequest(
+public sealed record ResellerClubTransferOrder(
     string DomainName,
     string EppCode,
     bool WhoisPrivacy,

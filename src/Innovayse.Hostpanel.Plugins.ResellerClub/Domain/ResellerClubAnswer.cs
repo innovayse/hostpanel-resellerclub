@@ -9,6 +9,9 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Domain;
 /// </summary>
 public abstract class ResellerClubAnswer
 {
+    /// <summary>The message of the exception thrown when an answer that succeeded is treated as a failure.</summary>
+    public const string NoFailure = "An answer that succeeded is not a failure.";
+
     /// <summary>Initializes the answer.</summary>
     /// <param name="outcome">How ResellerClub answered.</param>
     /// <param name="refusal">

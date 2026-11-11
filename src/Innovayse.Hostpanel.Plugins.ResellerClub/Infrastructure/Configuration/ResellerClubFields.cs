@@ -2,9 +2,8 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Configuration;
 
 /// <summary>
 /// The names of the request fields the plugin sends and of the answer members it reads, and the fixed words
-/// ResellerClub
-/// uses as their values. They are the one place the wire vocabulary is written down; every name is an assumption to
-/// confirm in the sandbox (see the README).
+/// ResellerClub uses as their values. They are the one place the wire vocabulary is written down; every name is an
+/// assumption to confirm in the sandbox (see the README).
 /// </summary>
 internal static class ResellerClubFields
 {
@@ -137,11 +136,20 @@ internal static class ResellerClubFields
     /// <summary>The value of a DNS record.</summary>
     public const string Value = "value";
 
+    /// <summary>The value a DNS record has now, which finds the record to change.</summary>
+    public const string CurrentValue = "current-value";
+
+    /// <summary>The value a DNS record gets when it is changed.</summary>
+    public const string NewValue = "new-value";
+
     /// <summary>The time to live of a DNS record, in seconds.</summary>
     public const string TimeToLive = "ttl";
 
     /// <summary>The priority of an MX record.</summary>
     public const string Priority = "priority";
+
+    /// <summary>The states of the contacts a search lists.</summary>
+    public const string ContactStatus = "status";
 
     // Fixed request values.
 
@@ -263,4 +271,25 @@ internal static class ResellerClubFields
 
     /// <summary>The availability of a name held through another registrar.</summary>
     public const string TakenThroughOthers = "regthroughothers";
+
+    /// <summary>The prefix of the members of a contact search row that describe the contact.</summary>
+    public const string ContactRowPrefix = "contact.";
+
+    /// <summary>The member of a contact search row that holds the contact id.</summary>
+    public const string RowContactId = "entity.entityid";
+
+    /// <summary>The member of a reseller answer that holds the currency the reseller pays the registrar in.</summary>
+    public const string AccountingCurrency = "accountingcurrencysymbol";
+
+    /// <summary>The member of a product that lists the top level domains it covers.</summary>
+    public const string TldList = "tldlist";
+
+    /// <summary>The member of a domain price list that holds the registration prices, by number of years.</summary>
+    public const string PriceRegister = "addnewdomain";
+
+    /// <summary>The member of a domain price list that holds the prices of a transfer in, by number of years.</summary>
+    public const string PriceTransfer = "addtransferdomain";
+
+    /// <summary>The member of a domain price list that holds the prices of a renewal, by number of years.</summary>
+    public const string PriceRenew = "renewdomain";
 }

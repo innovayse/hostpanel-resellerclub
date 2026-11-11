@@ -34,4 +34,22 @@ public sealed class ResellerClubPhoneTests
     {
         Assert.Null(ResellerClubPhone.TryParse(text));
     }
+
+    /// <summary>The number is personal data, so the printed form masks it and keeps the country code.</summary>
+    [Fact]
+    public void ToString_MasksTheNumber()
+    {
+        var phone = ResellerClubPhone.TryParse("+374.77000000");
+
+        Assert.NotNull(phone);
+        Assert.DoesNotContain("77000000", phone.ToString(), StringComparison.Ordinal);
+        Assert.Contains("374", phone.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>A country code and a number are written in registry form in one place.</summary>
+    [Fact]
+    public void Compose_WritesRegistryForm()
+    {
+        Assert.Equal("+44.2079460000", ResellerClubPhone.Compose("44", "2079460000"));
+    }
 }

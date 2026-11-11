@@ -1,10 +1,12 @@
+using System.Text;
+
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Domain;
 
 /// <summary>
 /// A phone number split into the country calling code and the number, as ResellerClub asks for them in two fields. The
 /// host stores the number in the registry (EPP) form <c>+cc.number</c>, which is the only form the plugin can split
-/// without
-/// guessing where the country code ends.
+/// without guessing where the country code ends. The number is personal data, so the generated <c>ToString</c> prints
+/// it masked.
 /// </summary>
 public sealed record ResellerClubPhone
 {
@@ -27,6 +29,9 @@ public sealed record ResellerClubPhone
     /// The number of parts a number in registry form has: the country code and the subscriber number.
     /// </summary>
     private const int PartCount = 2;
+
+    /// <summary>The text printed in place of the subscriber number.</summary>
+    private const string Mask = "***";
 
     /// <summary>Initializes the phone number.</summary>
     /// <param name="countryCode">The country calling code, digits only, without the plus sign.</param>
@@ -73,11 +78,20 @@ public sealed record ResellerClubPhone
         return new ResellerClubPhone(parts[0], parts[1]);
     }
 
+    /// <summary>Writes a country code and a subscriber number in registry form.</summary>
+    /// <param name="countryCode">The country calling code, without the plus sign.</param>
+    /// <param name="number">The subscriber number.</param>
+    /// <returns>The number as <c>+cc.number</c>.</returns>
+    public static string Compose(string countryCode, string number)
+    {
+        return CountryCodeMarker + countryCode + Separator + number;
+    }
+
     /// <summary>Writes the number in registry form.</summary>
     /// <returns>The number as <c>+cc.number</c>.</returns>
     public string Format()
     {
-        return CountryCodeMarker + CountryCode + Separator + Number;
+        return Compose(CountryCode, Number);
     }
 
     /// <summary>Tells whether a text is made of ASCII digits only and has a length in a range.</summary>
@@ -88,5 +102,17 @@ public sealed record ResellerClubPhone
     private static bool IsDigits(string text, int minimum, int maximum)
     {
         return text.Length >= minimum && text.Length <= maximum && text.All(char.IsAsciiDigit);
+    }
+
+    /// <summary>
+    /// Prints the number without its secret part, so the generated <c>ToString</c> never reveals it.
+    /// </summary>
+    /// <param name="builder">The builder the generated <c>ToString</c> is assembling.</param>
+    /// <returns>Always <see langword="true"/>: members are written.</returns>
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append("CountryCode = ").Append(CountryCode);
+        builder.Append(", Number = ").Append(Mask);
+        return true;
     }
 }

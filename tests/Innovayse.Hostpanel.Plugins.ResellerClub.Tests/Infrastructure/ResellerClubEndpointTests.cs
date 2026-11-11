@@ -19,23 +19,42 @@ public sealed class ResellerClubEndpointTests
     }
 
     /// <summary>
-    /// A saved address wins, gets its trailing slash, and an address that cannot be used makes the account unusable.
+    /// A saved address on one of the vendor's hosts wins and gets its trailing slash, in any case of its letters.
     /// </summary>
     [Fact]
-    public void TryCreate_UsesASavedAddressOnlyWhenItIsUsable()
+    public void TryCreate_UsesASavedVendorAddress()
     {
-        var saved = ResellerClubEndpoint.TryCreate(RegistrarHarness.Connection(apiUrl: "https://api.example.test/api"));
+        var saved = ResellerClubEndpoint.TryCreate(RegistrarHarness.Connection(apiUrl: "https://test.httpapi.com/api"));
+        var upper = ResellerClubEndpoint.TryCreate(RegistrarHarness.Connection(apiUrl: "https://HTTPAPI.com/api/"));
 
-        Assert.Equal("https://api.example.test/api/", saved?.BaseAddress.ToString());
+        Assert.Equal("https://test.httpapi.com/api/", saved?.BaseAddress.ToString());
         Assert.Equal(
-            "https://api.example.test/api/domains/search.json",
+            "https://test.httpapi.com/api/domains/search.json",
             saved?.AddressOf("domains/search.json").ToString());
-        Assert.Null(ResellerClubEndpoint.TryCreate(RegistrarHarness.Connection(apiUrl: "ftp://api.example.test/")));
-        Assert.Null(
-            ResellerClubEndpoint.TryCreate(RegistrarHarness.Connection(apiUrl: "https://user:pass@api.example.test/")));
-        Assert.Null(
-            ResellerClubEndpoint.TryCreate(RegistrarHarness.Connection(apiUrl: "https://api.example.test/?key=1")));
-        Assert.Null(ResellerClubEndpoint.TryCreate(RegistrarHarness.Connection(apiUrl: "not a url")));
+        Assert.NotNull(upper);
+    }
+
+    /// <summary>
+    /// The API key only ever reaches the vendor's own hosts over https: another host, a look alike host, a plain http
+    /// address, another port, credentials, a query, a fragment and text that is no address make the account unusable.
+    /// </summary>
+    /// <param name="address">The saved address.</param>
+    [Theory]
+    [InlineData("https://api.example.test/api/")]
+    [InlineData("https://httpapi.com.example.test/api/")]
+    [InlineData("https://example-httpapi.com/api/")]
+    [InlineData("https://sub.httpapi.com/api/")]
+    [InlineData("http://httpapi.com/api/")]
+    [InlineData("http://test.httpapi.com/api/")]
+    [InlineData("ftp://httpapi.com/api/")]
+    [InlineData("https://httpapi.com:8443/api/")]
+    [InlineData("https://user:pass@httpapi.com/api/")]
+    [InlineData("https://httpapi.com/api/?key=1")]
+    [InlineData("https://httpapi.com/api/#fragment")]
+    [InlineData("not a url")]
+    public void TryCreate_RefusesAnAddressThatIsNotAVendorHttpsAddress(string address)
+    {
+        Assert.Null(ResellerClubEndpoint.TryCreate(RegistrarHarness.Connection(apiUrl: address)));
     }
 
     /// <summary>An account without its id or its key has no endpoint.</summary>

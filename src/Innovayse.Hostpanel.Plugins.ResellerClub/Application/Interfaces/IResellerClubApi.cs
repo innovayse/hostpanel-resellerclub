@@ -48,12 +48,18 @@ public interface IResellerClubApi
     /// <returns>The registrar's id of the customer.</returns>
     Task<ResellerClubResult<string>> EnsureCustomerAsync(RegistrarContact contact, CancellationToken ct);
 
-    /// <summary>Stores a contact for a customer.</summary>
+    /// <summary>
+    /// Finds the contact a customer already holds with exactly these details, or stores one. A repeat after a lost
+    /// answer therefore finds the contact the first attempt stored instead of storing another.
+    /// </summary>
     /// <param name="customerId">The registrar's id of the customer.</param>
-    /// <param name="contact">The contact to store.</param>
+    /// <param name="contact">The contact to find or store.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The registrar's id of the new contact.</returns>
-    Task<ResellerClubResult<string>> AddContactAsync(string customerId, RegistrarContact contact, CancellationToken ct);
+    /// <returns>The registrar's id of the contact.</returns>
+    Task<ResellerClubResult<string>> EnsureContactAsync(
+        string customerId,
+        RegistrarContact contact,
+        CancellationToken ct);
 
     /// <summary>Reads the nameservers the registrar gives a customer's new domains.</summary>
     /// <param name="customerId">The registrar's id of the customer.</param>
@@ -71,7 +77,13 @@ public interface IResellerClubApi
     /// <param name="transfer">What to transfer.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The registrar's order id.</returns>
-    Task<ResellerClubResult<string>> TransferAsync(ResellerClubTransferRequest transfer, CancellationToken ct);
+    Task<ResellerClubResult<string>> TransferAsync(ResellerClubTransferOrder transfer, CancellationToken ct);
+
+    /// <summary>Cancels an incoming transfer that still awaits approval.</summary>
+    /// <param name="orderId">The registrar's order id of the transfer.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>Accepted, or the reason the registrar refused.</returns>
+    Task<ResellerClubResult> CancelTransferAsync(string orderId, CancellationToken ct);
 
     /// <summary>Renews a domain for more years and charges the reseller account.</summary>
     /// <param name="orderId">The registrar's order id.</param>
@@ -141,10 +153,30 @@ public interface IResellerClubApi
     /// <returns>Accepted, or the reason the registrar refused.</returns>
     Task<ResellerClubResult> AddDnsRecordAsync(string domainName, RegistrarDnsRecord record, CancellationToken ct);
 
+    /// <summary>
+    /// Changes a record of the DNS zone of a domain in place: its value, its time to live and, for a mail record, its
+    /// priority.
+    /// </summary>
+    /// <param name="domainName">The fully qualified domain name.</param>
+    /// <param name="held">The record as the zone holds it now.</param>
+    /// <param name="wanted">The record with the value, the time to live and the priority that are wanted.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>Accepted, or the reason the registrar refused.</returns>
+    Task<ResellerClubResult> UpdateDnsRecordAsync(
+        string domainName,
+        RegistrarDnsRecord held,
+        RegistrarDnsRecord wanted,
+        CancellationToken ct);
+
     /// <summary>Removes a record from the DNS zone of a domain.</summary>
     /// <param name="domainName">The fully qualified domain name.</param>
     /// <param name="record">A record of a supported type, found by its host and value.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Accepted, or the reason the registrar refused.</returns>
     Task<ResellerClubResult> DeleteDnsRecordAsync(string domainName, RegistrarDnsRecord record, CancellationToken ct);
+
+    /// <summary>Reads what the registrar charges the reseller for each top level domain.</summary>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>One entry per top level domain the registrar prices.</returns>
+    Task<ResellerClubResult<IReadOnlyList<RegistrarTldPricing>>> GetTldPricingAsync(CancellationToken ct);
 }

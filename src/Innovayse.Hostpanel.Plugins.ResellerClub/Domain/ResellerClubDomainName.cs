@@ -2,8 +2,8 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Domain;
 
 /// <summary>
 /// A domain name split the way ResellerClub asks for it: the first label, and the top level domain that follows it
-/// (which
-/// can have more than one label, as in <c>co.uk</c>). A name that is not a well formed host name has no such value.
+/// (which can have more than one label, as in <c>co.uk</c>). A name that is not a well formed host name has no such
+/// value.
 /// </summary>
 public sealed record ResellerClubDomainName
 {

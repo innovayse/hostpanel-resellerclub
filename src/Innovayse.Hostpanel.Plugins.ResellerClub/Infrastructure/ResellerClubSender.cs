@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using Hostpanel.Sdk.Plugins.Enums;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Domain;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Configuration;
+using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Enums;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Exceptions;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Json;
 using Microsoft.Extensions.Logging;
@@ -12,8 +13,7 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure;
 /// <summary>
 /// Sends one call to ResellerClub over the client the host's transport provides and decides what the answer means: the
 /// reply, a refusal the plugin recognises, or a failure it cannot interpret. Every call is a form POST, so the
-/// credentials
-/// never sit in an address. It logs the path and the HTTP status and nothing the registrar said.
+/// credentials never sit in an address. It logs the path and the HTTP status and nothing the registrar said.
 /// </summary>
 internal sealed class ResellerClubSender
 {
@@ -49,12 +49,12 @@ internal sealed class ResellerClubSender
     /// <param name="call">The call.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// The reply, or a refusal: an access refusal when the API rejected the credentials, or the reason ResellerClub
-    /// gave for a refusal the call can answer.
+    /// The reply, or a refusal: an access refusal when the API rejected the credentials, or the reason of a sentence
+    /// the plugin knows.
     /// </returns>
     /// <exception cref="ResellerClubApiException">
     /// The API answered a server error or throttled the call, answered something that is not JSON, or reported an error
-    /// in words the plugin does not recognise.
+    /// in a sentence the plugin does not know.
     /// </exception>
     public async Task<ResellerClubResult<ResellerClubReply>> SendAsync(ResellerClubCall call, CancellationToken ct)
     {
@@ -72,7 +72,7 @@ internal sealed class ResellerClubSender
 
         if (status >= ServerErrorFloor || response.StatusCode == HttpStatusCode.TooManyRequests)
         {
-            throw new ResellerClubApiException(call.Path, status, "unexpected status");
+            throw new ResellerClubApiException(call.Path, status, ResellerClubApiFault.UnexpectedStatus);
         }
 
         var body = await response.Content.ReadAsStringAsync(ct);
@@ -84,35 +84,26 @@ internal sealed class ResellerClubSender
 
         if (!response.IsSuccessStatusCode)
         {
-            throw new ResellerClubApiException(call.Path, status, "unexpected status");
+            throw new ResellerClubApiException(call.Path, status, ResellerClubApiFault.UnexpectedStatus);
         }
 
         return ResellerClubResult<ResellerClubReply>.Ok(reply);
     }
 
-    /// <summary>Turns a reported error into a refusal when the plugin recognises it.</summary>
-    /// <param name="call">
-    /// The call, whose own values are removed from the registrar's sentence before it is classified.
-    /// </param>
+    /// <summary>Turns a reported error into a refusal when the plugin knows its sentence.</summary>
+    /// <param name="call">The call that failed.</param>
     /// <param name="reply">The reply that reports the error.</param>
     /// <param name="status">The HTTP status of the answer.</param>
     /// <returns>The refusal.</returns>
-    /// <exception cref="ResellerClubApiException">The sentence fits no reason the call can answer.</exception>
+    /// <exception cref="ResellerClubApiException">The sentence is not one the plugin knows.</exception>
     private ResellerClubResult<ResellerClubReply> Refuse(ResellerClubCall call, ResellerClubReply reply, int status)
     {
-        var reason = ResellerClubRefusals.Classify(
-            reply.ErrorText,
-            call.Fields.Select(field => field.Value),
-            call.Refusable);
-        if (reason is not { } known)
+        if (ResellerClubRefusals.Classify(reply.ErrorText) is not { } reason)
         {
-            throw new ResellerClubApiException(
-                call.Path,
-                status,
-                "the registrar reported an error this plugin does not recognise");
+            throw new ResellerClubApiException(call.Path, status, ResellerClubApiFault.UnrecognisedError);
         }
 
-        _logger.LogInformation("ResellerClub {Path} was refused ({Reason}).", call.Path, known);
-        return ResellerClubResult<ResellerClubReply>.Refused(known);
+        _logger.LogInformation("ResellerClub {Path} was refused ({Reason}).", call.Path, reason);
+        return ResellerClubResult<ResellerClubReply>.Refused(reason);
     }
 }

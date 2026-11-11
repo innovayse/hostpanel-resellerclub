@@ -1,11 +1,14 @@
+        var takenThroughUs = Is(availability, ResellerClubFields.TakenThroughUs);
+        var takenThroughOthers = Is(availability, ResellerClubFields.TakenThroughOthers);
+        if (takenThroughUs || takenThroughOthers)
 using System.Globalization;
-using System.Net;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Domain;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Configuration;
+using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Enums;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Exceptions;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Json;
 using Microsoft.Extensions.Logging;
@@ -15,8 +18,7 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure;
 /// <summary>
 /// The ResellerClub HTTP API as the <see cref="IResellerClubApi"/> port: it builds each call, sends it through
 /// <see cref="ResellerClubSender"/> and reads the answer into the plugin's own types. Nothing the registrar said leaves
-/// this
-/// class except as a <see cref="RegistrarRefusalReason"/>.
+/// this class except as a refusal reason.
 /// </summary>
 internal sealed class ResellerClubApiClient : IResellerClubApi
 {
@@ -34,35 +36,6 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
     /// <summary>The first page of a search.</summary>
     private const int FirstPage = 1;
 
-    /// <summary>The HTTP status reported when an answer is unusable; the call itself was an ordinary success.</summary>
-    private const int AnswerStatus = (int)HttpStatusCode.OK;
-
-    /// <summary>The refusals a registration can answer.</summary>
-    private static readonly RegistrarRefusalReason[] RegistrationRefusals =
-    [
-        RegistrarRefusalReason.DomainUnavailable,
-        RegistrarRefusalReason.ContactInvalid,
-        RegistrarRefusalReason.InsufficientFunds,
-        RegistrarRefusalReason.TldNotSupported,
-        RegistrarRefusalReason.NameserverInvalid,
-    ];
-
-    /// <summary>The refusals an incoming transfer can answer.</summary>
-    private static readonly RegistrarRefusalReason[] TransferRefusals =
-    [
-        RegistrarRefusalReason.EppCodeInvalid,
-        RegistrarRefusalReason.TransferNotAllowed,
-        RegistrarRefusalReason.ContactInvalid,
-        RegistrarRefusalReason.InsufficientFunds,
-        RegistrarRefusalReason.DomainUnavailable,
-        RegistrarRefusalReason.TldNotSupported,
-    ];
-
-    /// <summary>
-    /// The refusals nothing but a rejected credential can cause: none of the plugin's own reasons apply.
-    /// </summary>
-    private static readonly RegistrarRefusalReason[] NoRefusals = [];
-
     /// <summary>Sends the calls and decides what the answers mean.</summary>
     private readonly ResellerClubSender _sender;
 
@@ -79,7 +52,7 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
     public async Task<ResellerClubResult<int>> CountDomainsAsync(CancellationToken ct)
     {
         var sent = await _sender.SendAsync(
-            Call(ResellerClubPaths.DomainSearch, NoRefusals, Page(CountProbeSize, FirstPage)),
+            ResellerClubCall.To(ResellerClubPaths.DomainSearch, Page(CountProbeSize, FirstPage)),
             ct);
         if (sent.Outcome != ResellerClubOutcome.Ok)
         {
@@ -88,7 +61,7 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
 
         if (sent.Value.Root.Number(ResellerClubFields.RowsInTotal) is not { } count || count > int.MaxValue)
         {
-            throw Unusable(ResellerClubPaths.DomainSearch, "the answer holds no count");
+            throw ResellerClubApiException.Unusable(ResellerClubPaths.DomainSearch, ResellerClubApiFault.MissingCount);
         }
 
         return ResellerClubResult<int>.Ok((int)count);
@@ -99,11 +72,10 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
         ResellerClubDomainName name,
         CancellationToken ct)
     {
-        var call = Call(
+        var call = ResellerClubCall.To(
             ResellerClubPaths.DomainAvailable,
-            [RegistrarRefusalReason.TldNotSupported],
-            Pair(ResellerClubFields.DomainName, name.Label),
-            Pair(ResellerClubFields.Tlds, name.Tld));
+            ResellerClubCall.Field(ResellerClubFields.DomainName, name.Label),
+            ResellerClubCall.Field(ResellerClubFields.Tlds, name.Tld));
         var sent = await _sender.SendAsync(call, ct);
         if (sent.Outcome != ResellerClubOutcome.Ok)
         {
@@ -111,26 +83,28 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
         }
 
         var availability = sent.Value.Root.Child(name.FullName)?.Text(ResellerClubFields.Status);
-        if (string.Equals(availability, ResellerClubFields.Available, StringComparison.OrdinalIgnoreCase))
+        if (Is(availability, ResellerClubFields.Available))
         {
             return ResellerClubResult<bool>.Ok(true);
         }
 
-        var taken = string.Equals(availability, ResellerClubFields.TakenThroughUs, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(availability, ResellerClubFields.TakenThroughOthers, StringComparison.OrdinalIgnoreCase);
-        return taken
-            ? ResellerClubResult<bool>.Ok(false)
-            : throw Unusable(ResellerClubPaths.DomainAvailable, "the answer holds no availability the plugin knows");
+        var takenThroughUs = Is(availability, ResellerClubFields.TakenThroughUs);
+        var takenThroughOthers = Is(availability, ResellerClubFields.TakenThroughOthers);
+        if (takenThroughUs || takenThroughOthers)
+        {
+            return ResellerClubResult<bool>.Ok(false);
+        }
+
+        throw ResellerClubApiException.Unusable(
+            ResellerClubPaths.DomainAvailable,
+            ResellerClubApiFault.UnknownAvailability);
     }
 
     /// <inheritdoc/>
     public async Task<ResellerClubResult<string>> FindOrderIdAsync(string domainName, CancellationToken ct)
     {
-        var rows = await SearchRowsAsync(
-            ResellerClubPaths.DomainSearch,
-            NoRefusals,
-            [Pair(ResellerClubFields.DomainName, domainName)],
-            ct);
+        var filters = new[] { ResellerClubCall.Field(ResellerClubFields.DomainName, domainName) };
+        var rows = await SearchRowsAsync(ResellerClubPaths.DomainSearch, filters, ct);
         if (rows.Outcome != ResellerClubOutcome.Ok)
         {
             return ResellerClubResult<string>.Unfinished(rows);
@@ -140,15 +114,11 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
         foreach (var row in rows.Value)
         {
             var rowName = row.Text(ResellerClubFields.RowDomainName)?.Trim();
-            if (!string.Equals(rowName, domainName, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(rowName, domainName, StringComparison.OrdinalIgnoreCase))
             {
-                continue;
+                var orderId = RequireId(ResellerClubPaths.DomainSearch, row.Text(ResellerClubFields.RowOrderId));
+                return ResellerClubResult<string>.Ok(orderId);
             }
-
-            var orderId = row.Text(ResellerClubFields.RowOrderId);
-            return string.IsNullOrWhiteSpace(orderId)
-                ? throw Unusable(ResellerClubPaths.DomainSearch, "a row holds no order id")
-                : ResellerClubResult<string>.Ok(orderId.Trim());
         }
 
         return ResellerClubResult<string>.NotFound();
@@ -157,11 +127,10 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
     /// <inheritdoc/>
     public async Task<ResellerClubResult<ResellerClubDomain>> GetDomainAsync(string orderId, CancellationToken ct)
     {
-        var call = Call(
+        var call = ResellerClubCall.To(
             ResellerClubPaths.DomainDetails,
-            NoRefusals,
-            Pair(ResellerClubFields.OrderId, orderId),
-            Pair(ResellerClubFields.Options, ResellerClubFields.OptionsAll));
+            ResellerClubCall.Field(ResellerClubFields.OrderId, orderId),
+            ResellerClubCall.Field(ResellerClubFields.Options, ResellerClubFields.OptionsAll));
         var sent = await _sender.SendAsync(call, ct);
         return sent.Outcome == ResellerClubOutcome.Ok
             ? ResellerClubResult<ResellerClubDomain>.Ok(ResellerClubDomainReader.Read(sent.Value.Root, orderId))
@@ -172,11 +141,8 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
     public async Task<ResellerClubResult<string>> EnsureCustomerAsync(RegistrarContact contact, CancellationToken ct)
     {
         var email = contact.Email.Trim();
-        var rows = await SearchRowsAsync(
-            ResellerClubPaths.CustomerSearch,
-            NoRefusals,
-            [Pair(ResellerClubFields.Username, email)],
-            ct);
+        var filters = new[] { ResellerClubCall.Field(ResellerClubFields.Username, email) };
+        var rows = await SearchRowsAsync(ResellerClubPaths.CustomerSearch, filters, ct);
         if (rows.Outcome != ResellerClubOutcome.Ok)
         {
             return ResellerClubResult<string>.Unfinished(rows);
@@ -187,40 +153,55 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
             var rowName = row.Text(ResellerClubFields.RowCustomerUsername)?.Trim();
             if (string.Equals(rowName, email, StringComparison.OrdinalIgnoreCase))
             {
-                return ResellerClubResult<string>.Ok(
-                    RequireId(ResellerClubPaths.CustomerSearch, row.Text(ResellerClubFields.RowCustomerId)));
+                var customerId = RequireId(
+                    ResellerClubPaths.CustomerSearch,
+                    row.Text(ResellerClubFields.RowCustomerId));
+                return ResellerClubResult<string>.Ok(customerId);
             }
         }
 
         // The customer never signs in: the host acts for it, so the password is random and is not kept.
-        var fields = ResellerClubContactMapper.ToFields(contact).Where(
-            field => field.Key != ResellerClubFields.Email).ToList();
-        fields.Add(Pair(ResellerClubFields.Username, email));
-        fields.Add(Pair(ResellerClubFields.Password, ResellerClubPasswords.Generate()));
-        fields.Add(Pair(ResellerClubFields.LanguagePreference, ResellerClubFields.EnglishLanguage));
-        var sent = await _sender.SendAsync(
-            new ResellerClubCall(ResellerClubPaths.CustomerSignup, fields, [RegistrarRefusalReason.ContactInvalid]),
-            ct);
+        var fields = ResellerClubContactMapper.ToFields(contact);
+        fields.RemoveAll(field => field.Key == ResellerClubFields.Email);
+        fields.Add(ResellerClubCall.Field(ResellerClubFields.Username, email));
+        fields.Add(ResellerClubCall.Field(ResellerClubFields.Password, ResellerClubPasswords.Generate()));
+        fields.Add(ResellerClubCall.Field(ResellerClubFields.LanguagePreference, ResellerClubFields.EnglishLanguage));
+        var sent = await _sender.SendAsync(new ResellerClubCall(ResellerClubPaths.CustomerSignup, fields), ct);
         return sent.Outcome == ResellerClubOutcome.Ok
             ? ResellerClubResult<string>.Ok(RequireId(ResellerClubPaths.CustomerSignup, sent.Value.Root.Scalar()))
             : ResellerClubResult<string>.Unfinished(sent);
     }
 
     /// <inheritdoc/>
-    public async Task<ResellerClubResult<string>> AddContactAsync(
+    public async Task<ResellerClubResult<string>> EnsureContactAsync(
         string customerId,
         RegistrarContact contact,
         CancellationToken ct)
     {
-        var fields = ResellerClubContactMapper.ToFields(contact);
-        fields.Add(Pair(ResellerClubFields.CustomerId, customerId));
-        fields.Add(Pair(ResellerClubFields.Type, ResellerClubFields.ContactType));
-        var sent = await _sender.SendAsync(
-            new ResellerClubCall(ResellerClubPaths.ContactAdd, fields, [RegistrarRefusalReason.ContactInvalid]),
-            ct);
-        return sent.Outcome == ResellerClubOutcome.Ok
-            ? ResellerClubResult<string>.Ok(RequireId(ResellerClubPaths.ContactAdd, sent.Value.Root.Scalar()))
-            : ResellerClubResult<string>.Unfinished(sent);
+        var filters = new[]
+        {
+            ResellerClubCall.Field(ResellerClubFields.CustomerId, customerId),
+            ResellerClubCall.Field(ResellerClubFields.Email, contact.Email.Trim()),
+            ResellerClubCall.Field(ResellerClubFields.Type, ResellerClubFields.ContactType),
+            ResellerClubCall.Field(ResellerClubFields.ContactStatus, ResellerClubFields.StatusActive),
+        };
+        var rows = await SearchRowsAsync(ResellerClubPaths.ContactSearch, filters, ct);
+        if (rows.Outcome != ResellerClubOutcome.Ok)
+        {
+            return ResellerClubResult<string>.Unfinished(rows);
+        }
+
+        foreach (var row in rows.Value)
+        {
+            var stored = ResellerClubContactMapper.FromWire(row, ResellerClubFields.ContactRowPrefix);
+            if (stored is not null && ResellerClubContacts.AreSame(stored, contact))
+            {
+                var contactId = RequireId(ResellerClubPaths.ContactSearch, row.Text(ResellerClubFields.RowContactId));
+                return ResellerClubResult<string>.Ok(contactId);
+            }
+        }
+
+        return await AddContactAsync(customerId, contact, ct);
     }
 
     /// <inheritdoc/>
@@ -228,21 +209,24 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
         string customerId,
         CancellationToken ct)
     {
-        var sent = await _sender.SendAsync(
-            Call(
-                ResellerClubPaths.CustomerDefaultNameservers,
-                NoRefusals,
-                Pair(ResellerClubFields.CustomerId, customerId)),
-            ct);
+        var call = ResellerClubCall.To(
+            ResellerClubPaths.CustomerDefaultNameservers,
+            ResellerClubCall.Field(ResellerClubFields.CustomerId, customerId));
+        var sent = await _sender.SendAsync(call, ct);
         if (sent.Outcome != ResellerClubOutcome.Ok)
         {
             return ResellerClubResult<IReadOnlyList<string>>.Unfinished(sent);
         }
 
         var nameservers = ResellerClubDomainReader.ReadNameservers(sent.Value.Root);
-        return nameservers.Count == 0
-            ? throw Unusable(ResellerClubPaths.CustomerDefaultNameservers, "the answer holds no nameservers")
-            : ResellerClubResult<IReadOnlyList<string>>.Ok(nameservers);
+        if (nameservers.Count == 0)
+        {
+            throw ResellerClubApiException.Unusable(
+                ResellerClubPaths.CustomerDefaultNameservers,
+                ResellerClubApiFault.MissingNameservers);
+        }
+
+        return ResellerClubResult<IReadOnlyList<string>>.Ok(nameservers);
     }
 
     /// <inheritdoc/>
@@ -252,43 +236,47 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
     {
         var fields = new List<KeyValuePair<string, string>>
         {
-            Pair(ResellerClubFields.DomainName, registration.DomainName),
-            Pair(ResellerClubFields.Years, registration.Years.ToString(CultureInfo.InvariantCulture)),
+            ResellerClubCall.Field(ResellerClubFields.DomainName, registration.DomainName),
+            ResellerClubCall.Field(ResellerClubFields.Years, Number(registration.Years)),
         };
-        fields.AddRange(registration.Nameservers.Select(nameserver => Pair(ResellerClubFields.Nameserver, nameserver)));
+        fields.AddRange(registration.Nameservers.Select(NameserverField));
         fields.AddRange(
             PurchaseFields(
                 registration.CustomerId,
                 registration.ContactId,
                 registration.WhoisPrivacy,
                 registration.AutoRenew));
-        var sent = await _sender.SendAsync(
-            new ResellerClubCall(ResellerClubPaths.DomainRegister, fields, RegistrationRefusals),
-            ct);
+        var sent = await _sender.SendAsync(new ResellerClubCall(ResellerClubPaths.DomainRegister, fields), ct);
         return sent.Outcome == ResellerClubOutcome.Ok
-            ? ResellerClubResult<string>.Ok(
-                RequireId(ResellerClubPaths.DomainRegister, sent.Value.Root.Text(ResellerClubFields.EntityId)))
+            ? ResellerClubResult<string>.Ok(OrderIdOf(ResellerClubPaths.DomainRegister, sent.Value))
             : ResellerClubResult<string>.Unfinished(sent);
     }
 
     /// <inheritdoc/>
     public async Task<ResellerClubResult<string>> TransferAsync(
-        ResellerClubTransferRequest transfer,
+        ResellerClubTransferOrder transfer,
         CancellationToken ct)
     {
         var fields = new List<KeyValuePair<string, string>>
         {
-            Pair(ResellerClubFields.DomainName, transfer.DomainName),
-            Pair(ResellerClubFields.AuthCode, transfer.EppCode),
+            ResellerClubCall.Field(ResellerClubFields.DomainName, transfer.DomainName),
+            ResellerClubCall.Field(ResellerClubFields.AuthCode, transfer.EppCode),
         };
         fields.AddRange(PurchaseFields(transfer.CustomerId, transfer.ContactId, transfer.WhoisPrivacy, false));
-        var sent = await _sender.SendAsync(
-            new ResellerClubCall(ResellerClubPaths.DomainTransfer, fields, TransferRefusals),
-            ct);
+        var sent = await _sender.SendAsync(new ResellerClubCall(ResellerClubPaths.DomainTransfer, fields), ct);
         return sent.Outcome == ResellerClubOutcome.Ok
-            ? ResellerClubResult<string>.Ok(
-                RequireId(ResellerClubPaths.DomainTransfer, sent.Value.Root.Text(ResellerClubFields.EntityId)))
+            ? ResellerClubResult<string>.Ok(OrderIdOf(ResellerClubPaths.DomainTransfer, sent.Value))
             : ResellerClubResult<string>.Unfinished(sent);
+    }
+
+    /// <inheritdoc/>
+    public Task<ResellerClubResult> CancelTransferAsync(string orderId, CancellationToken ct)
+    {
+        return CommandAsync(
+            ResellerClubCall.To(
+                ResellerClubPaths.DomainCancelTransfer,
+                ResellerClubCall.Field(ResellerClubFields.OrderId, orderId)),
+            ct);
     }
 
     /// <inheritdoc/>
@@ -299,15 +287,12 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
         CancellationToken ct)
     {
         return CommandAsync(
-            Call(
+            ResellerClubCall.To(
                 ResellerClubPaths.DomainRenew,
-                [RegistrarRefusalReason.InsufficientFunds],
-                Pair(ResellerClubFields.OrderId, orderId),
-                Pair(ResellerClubFields.Years, years.ToString(CultureInfo.InvariantCulture)),
-                Pair(
-                    ResellerClubFields.ExpiryDate,
-                    expiresAt.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture)),
-                Pair(ResellerClubFields.InvoiceOption, ResellerClubFields.NoInvoice)),
+                ResellerClubCall.Field(ResellerClubFields.OrderId, orderId),
+                ResellerClubCall.Field(ResellerClubFields.Years, Number(years)),
+                ResellerClubCall.Field(ResellerClubFields.ExpiryDate, Number(expiresAt.ToUnixTimeSeconds())),
+                ResellerClubCall.Field(ResellerClubFields.InvoiceOption, ResellerClubFields.NoInvoice)),
             ct);
     }
 
@@ -317,33 +302,32 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
         IReadOnlyList<string> nameservers,
         CancellationToken ct)
     {
-        var fields = new List<KeyValuePair<string, string>> { Pair(ResellerClubFields.OrderId, orderId) };
-        fields.AddRange(nameservers.Select(nameserver => Pair(ResellerClubFields.Nameserver, nameserver)));
-        return CommandAsync(
-            new ResellerClubCall(
-                ResellerClubPaths.DomainModifyNameservers,
-                fields,
-                [RegistrarRefusalReason.NameserverInvalid]),
-            ct);
+        var fields = new List<KeyValuePair<string, string>>
+        {
+            ResellerClubCall.Field(ResellerClubFields.OrderId, orderId),
+        };
+        fields.AddRange(nameservers.Select(NameserverField));
+        return CommandAsync(new ResellerClubCall(ResellerClubPaths.DomainModifyNameservers, fields), ct);
     }
 
     /// <inheritdoc/>
     public Task<ResellerClubResult> SetRegistrarLockAsync(string orderId, bool enabled, CancellationToken ct)
     {
         var path = enabled ? ResellerClubPaths.DomainEnableLock : ResellerClubPaths.DomainDisableLock;
-        return CommandAsync(Call(path, NoRefusals, Pair(ResellerClubFields.OrderId, orderId)), ct);
+        return CommandAsync(
+            ResellerClubCall.To(path, ResellerClubCall.Field(ResellerClubFields.OrderId, orderId)),
+            ct);
     }
 
     /// <inheritdoc/>
     public Task<ResellerClubResult> SetWhoisPrivacyAsync(string orderId, bool enabled, CancellationToken ct)
     {
         return CommandAsync(
-            Call(
+            ResellerClubCall.To(
                 ResellerClubPaths.DomainModifyPrivacy,
-                NoRefusals,
-                Pair(ResellerClubFields.OrderId, orderId),
-                Pair(ResellerClubFields.ProtectPrivacy, Word(enabled)),
-                Pair(ResellerClubFields.Reason, ResellerClubFields.PrivacyReason)),
+                ResellerClubCall.Field(ResellerClubFields.OrderId, orderId),
+                ResellerClubCall.Field(ResellerClubFields.ProtectPrivacy, Word(enabled)),
+                ResellerClubCall.Field(ResellerClubFields.Reason, ResellerClubFields.PrivacyReason)),
             ct);
     }
 
@@ -351,11 +335,10 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
     public Task<ResellerClubResult> SetAutoRenewAsync(string orderId, bool enabled, CancellationToken ct)
     {
         return CommandAsync(
-            Call(
+            ResellerClubCall.To(
                 ResellerClubPaths.DomainModifyAutoRenew,
-                NoRefusals,
-                Pair(ResellerClubFields.OrderId, orderId),
-                Pair(ResellerClubFields.AutoRenew, Word(enabled))),
+                ResellerClubCall.Field(ResellerClubFields.OrderId, orderId),
+                ResellerClubCall.Field(ResellerClubFields.AutoRenew, Word(enabled))),
             ct);
     }
 
@@ -363,14 +346,13 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
     public Task<ResellerClubResult> ReplaceContactAsync(string orderId, string contactId, CancellationToken ct)
     {
         return CommandAsync(
-            Call(
+            ResellerClubCall.To(
                 ResellerClubPaths.DomainModifyContact,
-                [RegistrarRefusalReason.ContactInvalid],
-                Pair(ResellerClubFields.OrderId, orderId),
-                Pair(ResellerClubFields.RegistrantContactId, contactId),
-                Pair(ResellerClubFields.AdminContactId, contactId),
-                Pair(ResellerClubFields.TechContactId, contactId),
-                Pair(ResellerClubFields.BillingContactId, contactId)),
+                ResellerClubCall.Field(ResellerClubFields.OrderId, orderId),
+                ResellerClubCall.Field(ResellerClubFields.RegistrantContactId, contactId),
+                ResellerClubCall.Field(ResellerClubFields.AdminContactId, contactId),
+                ResellerClubCall.Field(ResellerClubFields.TechContactId, contactId),
+                ResellerClubCall.Field(ResellerClubFields.BillingContactId, contactId)),
             ct);
     }
 
@@ -380,19 +362,19 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
         RegistrarDnsRecordType type,
         CancellationToken ct)
     {
-        var filters = new List<KeyValuePair<string, string>>
+        var filters = new[]
         {
-            Pair(ResellerClubFields.DomainName, domainName),
-            Pair(ResellerClubFields.Type, ResellerClubDnsMapper.TypeName(type)),
+            ResellerClubCall.Field(ResellerClubFields.DomainName, domainName),
+            ResellerClubCall.Field(ResellerClubFields.Type, ResellerClubDnsMapper.TypeName(type)),
         };
-        var rows = await SearchRowsAsync(ResellerClubPaths.DnsSearchRecords, NoRefusals, filters, ct);
+        var rows = await SearchRowsAsync(ResellerClubPaths.DnsSearchRecords, filters, ct);
         if (rows.Outcome != ResellerClubOutcome.Ok)
         {
             return ResellerClubResult<IReadOnlyList<RegistrarDnsRecord>>.Unfinished(rows);
         }
 
-        return ResellerClubResult<IReadOnlyList<RegistrarDnsRecord>>.Ok(
-            rows.Value.Select(row => ResellerClubDnsMapper.FromRow(type, row)).ToList());
+        var records = rows.Value.Select(row => ResellerClubDnsMapper.FromRow(type, row)).ToList();
+        return ResellerClubResult<IReadOnlyList<RegistrarDnsRecord>>.Ok(records);
     }
 
     /// <inheritdoc/>
@@ -402,21 +384,21 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
         CancellationToken ct)
     {
         var fields = ResellerClubDnsMapper.ToFields(domainName, record);
-        if (record.Ttl > 0)
-        {
-            fields.Add(Pair(ResellerClubFields.TimeToLive, record.Ttl.ToString(CultureInfo.InvariantCulture)));
-        }
+        ResellerClubDnsMapper.AppendTiming(fields, record);
+        var path = DnsPath(ResellerClubPaths.DnsAddRecordFormat, record.Type);
+        return CommandAsync(new ResellerClubCall(path, fields), ct);
+    }
 
-        if (record.Type == RegistrarDnsRecordType.Mx && record.Priority is { } priority)
-        {
-            fields.Add(Pair(ResellerClubFields.Priority, priority.ToString(CultureInfo.InvariantCulture)));
-        }
-
-        var path = string.Format(
-            CultureInfo.InvariantCulture,
-            ResellerClubPaths.DnsAddRecordFormat,
-            ResellerClubDnsMapper.PathWord(record.Type));
-        return CommandAsync(new ResellerClubCall(path, fields, [RegistrarRefusalReason.DnsRecordInvalid]), ct);
+    /// <inheritdoc/>
+    public Task<ResellerClubResult> UpdateDnsRecordAsync(
+        string domainName,
+        RegistrarDnsRecord held,
+        RegistrarDnsRecord wanted,
+        CancellationToken ct)
+    {
+        var fields = ResellerClubDnsMapper.ToUpdateFields(domainName, held, wanted);
+        var path = DnsPath(ResellerClubPaths.DnsUpdateRecordFormat, held.Type);
+        return CommandAsync(new ResellerClubCall(path, fields), ct);
     }
 
     /// <inheritdoc/>
@@ -425,38 +407,35 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
         RegistrarDnsRecord record,
         CancellationToken ct)
     {
-        var path = string.Format(
-            CultureInfo.InvariantCulture,
-            ResellerClubPaths.DnsDeleteRecordFormat,
-            ResellerClubDnsMapper.PathWord(record.Type));
-        return CommandAsync(
-            new ResellerClubCall(
-                path,
-                ResellerClubDnsMapper.ToFields(domainName, record),
-                [RegistrarRefusalReason.DnsRecordInvalid]),
-            ct);
+        var fields = ResellerClubDnsMapper.ToFields(domainName, record);
+        var path = DnsPath(ResellerClubPaths.DnsDeleteRecordFormat, record.Type);
+        return CommandAsync(new ResellerClubCall(path, fields), ct);
     }
 
-    /// <summary>Builds one field.</summary>
-    /// <param name="name">The field name.</param>
-    /// <param name="value">The field value in clear text.</param>
-    /// <returns>The pair.</returns>
-    private static KeyValuePair<string, string> Pair(string name, string value)
+    /// <inheritdoc/>
+    public async Task<ResellerClubResult<IReadOnlyList<RegistrarTldPricing>>> GetTldPricingAsync(CancellationToken ct)
     {
-        return new KeyValuePair<string, string>(name, value);
-    }
+        var reseller = await _sender.SendAsync(ResellerClubCall.To(ResellerClubPaths.ResellerDetails), ct);
+        if (reseller.Outcome != ResellerClubOutcome.Ok)
+        {
+            return ResellerClubResult<IReadOnlyList<RegistrarTldPricing>>.Unfinished(reseller);
+        }
 
-    /// <summary>Builds a call.</summary>
-    /// <param name="path">The path of the call.</param>
-    /// <param name="refusable">The reasons the call can answer when refused.</param>
-    /// <param name="fields">The fields of the call.</param>
-    /// <returns>The call.</returns>
-    private static ResellerClubCall Call(
-        string path,
-        IReadOnlyList<RegistrarRefusalReason> refusable,
-        params KeyValuePair<string, string>[] fields)
-    {
-        return new ResellerClubCall(path, fields, refusable);
+        var products = await _sender.SendAsync(ResellerClubCall.To(ResellerClubPaths.ProductDetails), ct);
+        if (products.Outcome != ResellerClubOutcome.Ok)
+        {
+            return ResellerClubResult<IReadOnlyList<RegistrarTldPricing>>.Unfinished(products);
+        }
+
+        var costs = await _sender.SendAsync(ResellerClubCall.To(ResellerClubPaths.ResellerCostPrice), ct);
+        if (costs.Outcome != ResellerClubOutcome.Ok)
+        {
+            return ResellerClubResult<IReadOnlyList<RegistrarTldPricing>>.Unfinished(costs);
+        }
+
+        var currency = ResellerClubPricingReader.ReadCurrency(reseller.Value.Root);
+        var pricing = ResellerClubPricingReader.Read(currency, products.Value.Root, costs.Value.Root);
+        return ResellerClubResult<IReadOnlyList<RegistrarTldPricing>>.Ok(pricing);
     }
 
     /// <summary>Builds the two paging fields of a search.</summary>
@@ -465,10 +444,9 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
     /// <returns>The paging fields.</returns>
     private static KeyValuePair<string, string>[] Page(int size, int page)
     {
-        return
-        [
-            Pair(ResellerClubFields.NoOfRecords, size.ToString(CultureInfo.InvariantCulture)),
-            Pair(ResellerClubFields.PageNo, page.ToString(CultureInfo.InvariantCulture)),
+        return [
+            ResellerClubCall.Field(ResellerClubFields.NoOfRecords, Number(size)),
+            ResellerClubCall.Field(ResellerClubFields.PageNo, Number(page)),
         ];
     }
 
@@ -478,6 +456,31 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
     private static string Word(bool value)
     {
         return value ? ResellerClubFields.True : ResellerClubFields.False;
+    }
+
+    /// <summary>Writes a whole number the way a request carries it.</summary>
+    /// <param name="value">The number.</param>
+    /// <returns>The digits, without a group separator.</returns>
+    private static string Number(long value)
+    {
+        return value.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Tells whether the status an answer gives is a given word, ignoring case.</summary>
+    /// <param name="status">The status; may be <see langword="null"/>.</param>
+    /// <param name="word">The word.</param>
+    /// <returns><see langword="true"/> when they are the same word.</returns>
+    private static bool Is(string? status, string word)
+    {
+        return string.Equals(status, word, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Writes a nameserver as a request field.</summary>
+    /// <param name="nameserver">The nameserver.</param>
+    /// <returns>The field; a call repeats it once per nameserver.</returns>
+    private static KeyValuePair<string, string> NameserverField(string nameserver)
+    {
+        return ResellerClubCall.Field(ResellerClubFields.Nameserver, nameserver);
     }
 
     /// <summary>
@@ -495,17 +498,35 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
         bool whoisPrivacy,
         bool autoRenew)
     {
-        return
-        [
-            Pair(ResellerClubFields.CustomerId, customerId),
-            Pair(ResellerClubFields.RegistrantContactId, contactId),
-            Pair(ResellerClubFields.AdminContactId, contactId),
-            Pair(ResellerClubFields.TechContactId, contactId),
-            Pair(ResellerClubFields.BillingContactId, contactId),
-            Pair(ResellerClubFields.InvoiceOption, ResellerClubFields.NoInvoice),
-            Pair(ResellerClubFields.PurchasePrivacy, Word(whoisPrivacy)),
-            Pair(ResellerClubFields.AutoRenew, Word(autoRenew)),
+        return [
+            ResellerClubCall.Field(ResellerClubFields.CustomerId, customerId),
+            ResellerClubCall.Field(ResellerClubFields.RegistrantContactId, contactId),
+            ResellerClubCall.Field(ResellerClubFields.AdminContactId, contactId),
+            ResellerClubCall.Field(ResellerClubFields.TechContactId, contactId),
+            ResellerClubCall.Field(ResellerClubFields.BillingContactId, contactId),
+            ResellerClubCall.Field(ResellerClubFields.InvoiceOption, ResellerClubFields.NoInvoice),
+            ResellerClubCall.Field(ResellerClubFields.PurchasePrivacy, Word(whoisPrivacy)),
+            ResellerClubCall.Field(ResellerClubFields.AutoRenew, Word(autoRenew)),
         ];
+    }
+
+    /// <summary>Writes the path of a DNS record call.</summary>
+    /// <param name="format">The path with the type's path word left open.</param>
+    /// <param name="type">A type the plugin supports.</param>
+    /// <returns>The path.</returns>
+    private static string DnsPath(string format, RegistrarDnsRecordType type)
+    {
+        return string.Format(CultureInfo.InvariantCulture, format, ResellerClubDnsMapper.PathWord(type));
+    }
+
+    /// <summary>Reads the order id a registration or a transfer answers.</summary>
+    /// <param name="path">The path of the call, for the failure.</param>
+    /// <param name="reply">The answer.</param>
+    /// <returns>The order id.</returns>
+    /// <exception cref="ResellerClubApiException">The answer holds no order id.</exception>
+    private static string OrderIdOf(string path, ResellerClubReply reply)
+    {
+        return RequireId(path, reply.Root.Text(ResellerClubFields.EntityId));
     }
 
     /// <summary>Checks that an answer holds a registrar id: digits only, not empty.</summary>
@@ -516,18 +537,31 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
     private static string RequireId(string path, string? text)
     {
         var id = text?.Trim();
-        return !string.IsNullOrEmpty(id) && id.All(char.IsAsciiDigit)
-            ? id
-            : throw Unusable(path, "the answer holds no id");
+        if (string.IsNullOrEmpty(id) || !id.All(char.IsAsciiDigit))
+        {
+            throw ResellerClubApiException.Unusable(path, ResellerClubApiFault.MissingId);
+        }
+
+        return id;
     }
 
-    /// <summary>Builds the failure for an answer that cannot be used.</summary>
-    /// <param name="path">The path of the call.</param>
-    /// <param name="problem">What was wrong, in words that carry no registrar text.</param>
-    /// <returns>The exception to throw.</returns>
-    private static ResellerClubApiException Unusable(string path, string problem)
+    /// <summary>Stores a contact for a customer.</summary>
+    /// <param name="customerId">The registrar's id of the customer.</param>
+    /// <param name="contact">The contact to store.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The registrar's id of the new contact.</returns>
+    private async Task<ResellerClubResult<string>> AddContactAsync(
+        string customerId,
+        RegistrarContact contact,
+        CancellationToken ct)
     {
-        return new ResellerClubApiException(path, AnswerStatus, problem);
+        var fields = ResellerClubContactMapper.ToFields(contact);
+        fields.Add(ResellerClubCall.Field(ResellerClubFields.CustomerId, customerId));
+        fields.Add(ResellerClubCall.Field(ResellerClubFields.Type, ResellerClubFields.ContactType));
+        var sent = await _sender.SendAsync(new ResellerClubCall(ResellerClubPaths.ContactAdd, fields), ct);
+        return sent.Outcome == ResellerClubOutcome.Ok
+            ? ResellerClubResult<string>.Ok(RequireId(ResellerClubPaths.ContactAdd, sent.Value.Root.Scalar()))
+            : ResellerClubResult<string>.Unfinished(sent);
     }
 
     /// <summary>Sends a call that returns nothing and turns the answer into accepted or a refusal.</summary>
@@ -542,7 +576,6 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
 
     /// <summary>Reads every row of a search, page after page.</summary>
     /// <param name="path">The path of the search call.</param>
-    /// <param name="refusable">The reasons the call can answer when refused.</param>
     /// <param name="filters">The fields that narrow the search.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The rows, in the order the registrar gave them; empty when nothing matches.</returns>
@@ -552,7 +585,6 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
     /// </exception>
     private async Task<ResellerClubResult<IReadOnlyList<ResellerClubJsonObject>>> SearchRowsAsync(
         string path,
-        IReadOnlyList<RegistrarRefusalReason> refusable,
         IReadOnlyList<KeyValuePair<string, string>> filters,
         CancellationToken ct)
     {
@@ -561,7 +593,7 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
         {
             var fields = new List<KeyValuePair<string, string>>(filters);
             fields.AddRange(Page(PageSize, page));
-            var sent = await _sender.SendAsync(new ResellerClubCall(path, fields, refusable), ct);
+            var sent = await _sender.SendAsync(new ResellerClubCall(path, fields), ct);
             if (sent.Outcome != ResellerClubOutcome.Ok)
             {
                 return ResellerClubResult<IReadOnlyList<ResellerClubJsonObject>>.Unfinished(sent);
@@ -569,7 +601,7 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
 
             if (sent.Value.Root.Number(ResellerClubFields.RowsInTotal) is not { } total)
             {
-                throw Unusable(path, "the answer holds no row count");
+                throw ResellerClubApiException.Unusable(path, ResellerClubApiFault.MissingCount);
             }
 
             var onPage = sent.Value.Root.Objects();
@@ -581,10 +613,10 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
 
             if (onPage.Count == 0)
             {
-                throw Unusable(path, "a page holds no rows though more were counted");
+                throw ResellerClubApiException.Unusable(path, ResellerClubApiFault.EmptyPage);
             }
         }
 
-        throw Unusable(path, "the search is longer than the plugin reads");
+        throw ResellerClubApiException.Unusable(path, ResellerClubApiFault.SearchTooLong);
     }
 }

@@ -7,8 +7,7 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Application;
 /// <summary>
 /// The promises of <see cref="IRegistrarOperationsPlugin"/> that the compiler cannot see, checked with the SDK's own
 /// <see cref="RegistrarContract"/> against a fake registrar that keeps state, charges a balance and refuses what the
-/// real
-/// one would refuse (a second registration, a renewal with a stale expiry, a record that is already there).
+/// real one would refuse (a second registration, a renewal with a stale expiry, a record that is already there).
 /// </summary>
 public sealed class ResellerClubContractTests
 {

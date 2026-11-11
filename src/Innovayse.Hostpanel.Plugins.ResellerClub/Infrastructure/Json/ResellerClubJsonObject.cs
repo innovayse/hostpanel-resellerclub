@@ -5,10 +5,8 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Json;
 
 /// <summary>
 /// A read only view of one JSON value of a ResellerClub answer. The API is loose about types: a number can arrive as
-/// text
-/// and a flag as the word <c>true</c>, so every accessor reads what is there as text and the caller says what it
-/// expects.
-/// A member that is missing or of another shape reads as <see langword="null"/>, never as a guess.
+/// text and a flag as the word <c>true</c>, so every accessor reads what is there as text and the caller says what it
+/// expects. A member that is missing or of another shape reads as <see langword="null"/>, never as a guess.
 /// </summary>
 internal sealed class ResellerClubJsonObject
 {
@@ -60,11 +58,8 @@ internal sealed class ResellerClubJsonObject
     /// <returns>The number, or <see langword="null"/> when the member is missing or is not a whole number.</returns>
     public long? Number(string name)
     {
-        return long.TryParse(
-            Text(name),
-            NumberStyles.None,
-            CultureInfo.InvariantCulture,
-            out var number) ? number : null;
+        var parsed = long.TryParse(Text(name), NumberStyles.None, CultureInfo.InvariantCulture, out var number);
+        return parsed ? number : null;
     }
 
     /// <summary>Reads a member as a flag.</summary>
@@ -104,8 +99,22 @@ internal sealed class ResellerClubJsonObject
             return null;
         }
 
-        return member.EnumerateArray().Select(
-            entry => new ResellerClubJsonObject(entry).Scalar()).OfType<string>().ToList();
+        var entries = member.EnumerateArray().Select(entry => new ResellerClubJsonObject(entry).Scalar());
+        return entries.OfType<string>().ToList();
+    }
+
+    /// <summary>Lists every member with its name, which is how a price list names its products and periods.</summary>
+    /// <returns>The members in the order the answer has them; empty when this is not an object.</returns>
+    public IReadOnlyList<KeyValuePair<string, ResellerClubJsonObject>> Members()
+    {
+        if (!IsObject)
+        {
+            return [];
+        }
+
+        return _element.EnumerateObject()
+            .Select(member => KeyValuePair.Create(member.Name, new ResellerClubJsonObject(member.Value)))
+            .ToList();
     }
 
     /// <summary>Lists the members that are objects, which is how a search answer holds its rows.</summary>
@@ -114,14 +123,6 @@ internal sealed class ResellerClubJsonObject
     /// </returns>
     public IReadOnlyList<ResellerClubJsonObject> Objects()
     {
-        if (!IsObject)
-        {
-            return [];
-        }
-
-        return _element.EnumerateObject()
-            .Where(member => member.Value.ValueKind == JsonValueKind.Object)
-            .Select(member => new ResellerClubJsonObject(member.Value))
-            .ToList();
+        return Members().Select(member => member.Value).Where(value => value.IsObject).ToList();
     }
 }

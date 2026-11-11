@@ -10,15 +10,6 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure;
 /// </summary>
 internal static class ResellerClubContactMapper
 {
-    /// <summary>The separator between the first and the last name.</summary>
-    private const char NameSeparator = ' ';
-
-    /// <summary>The character a registry form phone number starts with.</summary>
-    private const string PhonePrefix = "+";
-
-    /// <summary>The character between the country code and the number in registry form.</summary>
-    private const string PhoneSeparator = ".";
-
     /// <summary>Writes a contact as the fields ResellerClub takes when it stores a contact or a customer.</summary>
     /// <param name="contact">A contact that passed <see cref="ResellerClubContacts.IsComplete"/>.</param>
     /// <returns>The fields, holding personal data.</returns>
@@ -29,79 +20,68 @@ internal static class ResellerClubContactMapper
             ?? throw new ArgumentException("The phone number is not in registry form.", nameof(contact));
         var fields = new List<KeyValuePair<string, string>>
         {
-            Pair(ResellerClubFields.Name, ResellerClubContacts.FullName(contact)),
-            Pair(ResellerClubFields.Company, CompanyOf(contact)),
-            Pair(ResellerClubFields.Email, contact.Email.Trim()),
-            Pair(ResellerClubFields.AddressLine1, contact.Address1.Trim()),
+            ResellerClubCall.Field(ResellerClubFields.Name, ResellerClubContacts.FullName(contact)),
+            ResellerClubCall.Field(ResellerClubFields.Company, ResellerClubContacts.WireCompany(contact)),
+            ResellerClubCall.Field(ResellerClubFields.Email, contact.Email.Trim()),
+            ResellerClubCall.Field(ResellerClubFields.AddressLine1, contact.Address1.Trim()),
         };
         if (!string.IsNullOrWhiteSpace(contact.Address2))
         {
-            fields.Add(Pair(ResellerClubFields.AddressLine2, contact.Address2.Trim()));
+            fields.Add(ResellerClubCall.Field(ResellerClubFields.AddressLine2, contact.Address2.Trim()));
         }
 
-        fields.Add(Pair(ResellerClubFields.City, contact.City.Trim()));
-        fields.Add(Pair(ResellerClubFields.State, contact.State.Trim()));
-        fields.Add(Pair(ResellerClubFields.Country, contact.Country.Trim().ToUpperInvariant()));
-        fields.Add(Pair(ResellerClubFields.PostalCode, contact.PostalCode.Trim()));
-        fields.Add(Pair(ResellerClubFields.PhoneCountryCode, phone.CountryCode));
-        fields.Add(Pair(ResellerClubFields.Phone, phone.Number));
+        fields.Add(ResellerClubCall.Field(ResellerClubFields.City, contact.City.Trim()));
+        fields.Add(ResellerClubCall.Field(ResellerClubFields.State, contact.State.Trim()));
+        fields.Add(ResellerClubCall.Field(ResellerClubFields.Country, contact.Country.Trim().ToUpperInvariant()));
+        fields.Add(ResellerClubCall.Field(ResellerClubFields.PostalCode, contact.PostalCode.Trim()));
+        fields.Add(ResellerClubCall.Field(ResellerClubFields.PhoneCountryCode, phone.CountryCode));
+        fields.Add(ResellerClubCall.Field(ResellerClubFields.Phone, phone.Number));
         return fields;
     }
 
     /// <summary>Reads a contact ResellerClub holds.</summary>
-    /// <param name="wire">The contact member of a details answer.</param>
+    /// <param name="wire">The contact member of a details answer, or a row of a contact search.</param>
+    /// <param name="prefix">
+    /// What the member names start with: nothing in a details answer, <see cref="ResellerClubFields.ContactRowPrefix"/>
+    /// in a search row.
+    /// </param>
     /// <returns>The contact, or <see langword="null"/> when it has neither a name nor an e-mail address.</returns>
-    public static RegistrarContact? FromWire(ResellerClubJsonObject wire)
+    public static RegistrarContact? FromWire(ResellerClubJsonObject wire, string prefix)
     {
-        var name = (wire.Text(ResellerClubFields.Name) ?? string.Empty).Trim();
-        var email = (wire.Text(ResellerClubFields.ContactEmail) ?? string.Empty).Trim();
+        var name = Trimmed(wire, prefix + ResellerClubFields.Name);
+        var email = Trimmed(wire, prefix + ResellerClubFields.ContactEmail);
         if (name.Length == 0 && email.Length == 0)
         {
             return null;
         }
 
-        var split = name.IndexOf(NameSeparator);
-        var first = split < 0 ? name : name[..split];
-        var last = split < 0 ? string.Empty : name[(split + 1)..].Trim();
-        var company = wire.Text(ResellerClubFields.Company)?.Trim();
-        var isPrivatePerson = string.IsNullOrEmpty(company)
-            || string.Equals(company, ResellerClubContacts.NoCompany, StringComparison.OrdinalIgnoreCase);
-        var address2 = wire.Text(ResellerClubFields.ContactAddress2)?.Trim();
-        var countryCode = wire.Text(ResellerClubFields.ContactPhoneCountryCode)?.Trim();
-        var number = wire.Text(ResellerClubFields.ContactPhone)?.Trim();
-        var phone = string.IsNullOrEmpty(countryCode) || string.IsNullOrEmpty(number)
+        var (first, last) = ResellerClubContacts.SplitName(name);
+        var address2 = Trimmed(wire, prefix + ResellerClubFields.ContactAddress2);
+        var countryCode = Trimmed(wire, prefix + ResellerClubFields.ContactPhoneCountryCode);
+        var number = Trimmed(wire, prefix + ResellerClubFields.ContactPhone);
+        var phone = countryCode.Length == 0 || number.Length == 0
             ? string.Empty
-            : PhonePrefix + countryCode + PhoneSeparator + number;
+            : ResellerClubPhone.Compose(countryCode, number);
         return new RegistrarContact(
             first,
             last,
-            isPrivatePerson ? null : company,
+            ResellerClubContacts.OrganizationOf(wire.Text(prefix + ResellerClubFields.Company)),
             email,
             phone,
-            (wire.Text(ResellerClubFields.ContactAddress1) ?? string.Empty).Trim(),
-            string.IsNullOrEmpty(address2) ? null : address2,
-            (wire.Text(ResellerClubFields.City) ?? string.Empty).Trim(),
-            (wire.Text(ResellerClubFields.State) ?? string.Empty).Trim(),
-            (wire.Text(ResellerClubFields.ContactPostalCode) ?? string.Empty).Trim(),
-            (wire.Text(ResellerClubFields.Country) ?? string.Empty).Trim());
+            Trimmed(wire, prefix + ResellerClubFields.ContactAddress1),
+            address2.Length == 0 ? null : address2,
+            Trimmed(wire, prefix + ResellerClubFields.City),
+            Trimmed(wire, prefix + ResellerClubFields.State),
+            Trimmed(wire, prefix + ResellerClubFields.ContactPostalCode),
+            Trimmed(wire, prefix + ResellerClubFields.Country));
     }
 
-    /// <summary>Writes the organization of a contact: the registrar's placeholder for a private person.</summary>
-    /// <param name="contact">The contact.</param>
-    /// <returns>The organization, or <see cref="ResellerClubContacts.NoCompany"/>.</returns>
-    private static string CompanyOf(RegistrarContact contact)
+    /// <summary>Reads a member as trimmed text.</summary>
+    /// <param name="wire">The contact.</param>
+    /// <param name="name">The member name.</param>
+    /// <returns>The text without surrounding white space, or an empty text when the member is missing.</returns>
+    private static string Trimmed(ResellerClubJsonObject wire, string name)
     {
-        return string.IsNullOrWhiteSpace(contact.Organization)
-            ? ResellerClubContacts.NoCompany
-            : contact.Organization.Trim();
-    }
-
-    /// <summary>Builds one field.</summary>
-    /// <param name="name">The field name.</param>
-    /// <param name="value">The field value in clear text.</param>
-    /// <returns>The pair.</returns>
-    private static KeyValuePair<string, string> Pair(string name, string value)
-    {
-        return new KeyValuePair<string, string>(name, value);
+        return (wire.Text(name) ?? string.Empty).Trim();
     }
 }

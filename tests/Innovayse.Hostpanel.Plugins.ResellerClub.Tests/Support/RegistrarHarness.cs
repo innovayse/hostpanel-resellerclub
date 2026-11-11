@@ -6,8 +6,7 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Support;
 
 /// <summary>
 /// The plugin wired the way the host wires it, with the real classes and only the outside faked: a fake registrar
-/// behind a
-/// fake transport and a recording logger. It also builds the connections and the contexts the tests send.
+/// behind a fake transport and a recording logger. It also builds the connections and the contexts the tests send.
 /// </summary>
 internal sealed class RegistrarHarness
 {

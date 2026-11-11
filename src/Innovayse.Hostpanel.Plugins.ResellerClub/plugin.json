@@ -49,7 +49,7 @@
       "label": "setting.testMode",
       "type": "boolean",
       "required": false,
-      "default": "false",
+      "default": "true",
       "description": "setting.testMode.help"
     }
   ],
@@ -60,7 +60,7 @@
       "setting.apiKey": "API key",
       "setting.apiKey.help": "The API key of the same reseller account. Allow the address of this panel's server in the API IP whitelist of ResellerClub, or every call is refused.",
       "setting.apiUrl": "API address",
-      "setting.apiUrl.help": "Leave empty to use ResellerClub's own address for the chosen mode. Fill it only to use a different API host; it must be an https address.",
+      "setting.apiUrl.help": "Leave empty to use ResellerClub's own address for the chosen mode. A saved address is used only when it is an https address on httpapi.com or test.httpapi.com; any other address makes the account unusable.",
       "setting.testMode": "Test mode",
       "setting.testMode.help": "Sends every call to ResellerClub's test API, which uses its own reseller account and moves no money. Switch it off only with live credentials."
     },
@@ -70,7 +70,7 @@
       "setting.apiKey": "API-ключ",
       "setting.apiKey.help": "API-ключ того же аккаунта реселлера. Добавьте адрес сервера этой панели в белый список IP для API в ResellerClub, иначе все запросы будут отклонены.",
       "setting.apiUrl": "Адрес API",
-      "setting.apiUrl.help": "Оставьте пустым, чтобы использовать адрес ResellerClub для выбранного режима. Заполняйте только для другого хоста API; адрес должен быть https.",
+      "setting.apiUrl.help": "Оставьте пустым, чтобы использовать адрес ResellerClub для выбранного режима. Сохранённый адрес используется, только если это https-адрес на httpapi.com или test.httpapi.com; любой другой адрес делает аккаунт непригодным.",
       "setting.testMode": "Тестовый режим",
       "setting.testMode.help": "Отправляет все запросы в тестовый API ResellerClub, у которого свой аккаунт реселлера и который не списывает деньги. Отключайте только с боевыми ключами."
     },
@@ -80,7 +80,7 @@
       "setting.apiKey": "API բանալի",
       "setting.apiKey.help": "Նույն վերավաճառողի հաշվի API բանալին։ Այս վահանակի սերվերի հասցեն ավելացրեք ResellerClub-ի API-ի IP սպիտակ ցուցակում, հակառակ դեպքում բոլոր հարցումները մերժվում են։",
       "setting.apiUrl": "API հասցե",
-      "setting.apiUrl.help": "Թողեք դատարկ՝ ընտրված ռեժիմի համար ResellerClub-ի սեփական հասցեն օգտագործելու համար։ Լրացրեք միայն API-ի այլ հոսթի դեպքում, հասցեն պետք է լինի https։",
+      "setting.apiUrl.help": "Թողեք դատարկ՝ ընտրված ռեժիմի համար ResellerClub-ի սեփական հասցեն օգտագործելու համար։ Պահված հասցեն օգտագործվում է միայն եթե այն https հասցե է httpapi.com կամ test.httpapi.com-ում, ցանկացած այլ հասցե հաշիվը դարձնում է անօգտագործելի։",
       "setting.testMode": "Թեստային ռեժիմ",
       "setting.testMode.help": "Բոլոր հարցումները ուղարկում է ResellerClub-ի թեստային API, որն ունի իր վերավաճառողի հաշիվը և գումար չի գանձում։ Անջատեք միայն իրական բանալիներով։"
     }

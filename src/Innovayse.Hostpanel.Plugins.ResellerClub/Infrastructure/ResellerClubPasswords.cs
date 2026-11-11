@@ -4,10 +4,8 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure;
 
 /// <summary>
 /// Makes the password of a customer the plugin creates at ResellerClub. The customer never signs in (the host is the
-/// only
-/// party that acts on its behalf), so nobody ever sees or types the password; it only has to satisfy the registrar's
-/// rules
-/// and be unguessable.
+/// only party that acts on its behalf), so nobody ever sees or types the password; it only has to satisfy the
+/// registrar's rules and be unguessable.
 /// </summary>
 internal static class ResellerClubPasswords
 {

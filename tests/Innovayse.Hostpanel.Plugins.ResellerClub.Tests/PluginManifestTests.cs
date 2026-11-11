@@ -9,7 +9,7 @@ using Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Support;
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Tests;
 
 /// <summary>The shipped <c>plugin.json</c>: it must read as the SDK's manifest and agree with the code.</summary>
-public class PluginManifestTests
+public sealed class PluginManifestTests
 {
     /// <summary>The setting keys the host turns into the registrar account of every call.</summary>
     private static readonly string[] SettingKeys = ["account_name", "api_key", "api_url", "test_mode"];
@@ -74,8 +74,8 @@ public class PluginManifestTests
     [Fact]
     public void Plugin_IsBuiltAgainstSdkThree()
     {
-        var sdk = typeof(ResellerClubRegistrar).Assembly.GetReferencedAssemblies().Single(
-            name => name.Name == "Hostpanel.Sdk");
+        var references = typeof(ResellerClubRegistrar).Assembly.GetReferencedAssemblies();
+        var sdk = references.Single(name => name.Name == "Hostpanel.Sdk");
 
         Assert.Equal(3, sdk.Version?.Major);
     }
@@ -94,7 +94,7 @@ public class PluginManifestTests
 
     /// <summary>
     /// The settings are typed: the id is required text, the key is a required secret, the address is an optional url
-    /// and the test switch a boolean.
+    /// and the test switch a boolean that is on until the admin turns it off.
     /// </summary>
     [Fact]
     public void Manifest_DeclaresTypedSettings()
@@ -109,7 +109,7 @@ public class PluginManifestTests
         Assert.Equal(PluginSettingType.Url, settings["api_url"].Type);
         Assert.False(settings["api_url"].Required);
         Assert.Equal(PluginSettingType.Boolean, settings["test_mode"].Type);
-        Assert.Equal("false", settings["test_mode"].Default);
+        Assert.Equal("true", settings["test_mode"].Default);
     }
 
     /// <summary>English, Russian and Armenian define the same keys, none of them empty.</summary>

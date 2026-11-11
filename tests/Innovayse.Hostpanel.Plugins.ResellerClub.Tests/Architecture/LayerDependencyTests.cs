@@ -5,11 +5,11 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Architecture;
 
 /// <summary>
 /// Pins the layer rules of the plugin: Domain depends on nothing of ours, Application depends on Domain and its own
-/// ports,
-/// and only Infrastructure knows the outside world. The one exception is the entry point, which composes the layers.
-/// The check reads the signatures and local variables of every member through reflection, private ones included.
+/// ports, and only Infrastructure knows the outside world. The one exception is the entry point, which composes the
+/// layers. The check reads the signatures and local variables of every member through reflection, private ones
+/// included.
 /// </summary>
-public class LayerDependencyTests
+public sealed class LayerDependencyTests
 {
     /// <summary>The root namespace of the plugin.</summary>
     private const string Root = "Innovayse.Hostpanel.Plugins.ResellerClub";

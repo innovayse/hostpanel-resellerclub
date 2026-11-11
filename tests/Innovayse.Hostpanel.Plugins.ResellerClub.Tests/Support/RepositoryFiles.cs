@@ -21,7 +21,7 @@ internal static class RepositoryFiles
     /// <summary>The mask of the 14 bits that hold a width or a height in a lossy or lossless WebP header.</summary>
     private const int Webp14Bits = 0x3FFF;
 
-    /// <summary>Finds the repository root: the nearest folder above the test output that holds a solution file.</summary>
+    /// <summary>Finds the repository root: the nearest folder above the test output with a solution file.</summary>
     /// <returns>The repository root folder.</returns>
     /// <exception cref="InvalidOperationException">No solution file is found above the test output.</exception>
     public static string Root()
@@ -54,7 +54,8 @@ internal static class RepositoryFiles
     /// <summary>Reads the pixel size of a WebP image from its header.</summary>
     /// <param name="bytes">The file content.</param>
     /// <returns>
-    /// The width and height, or <see langword="null"/> when the content is not a lossy, lossless or extended WebP image.
+    /// The width and height, or <see langword="null"/> when the content is not a lossy, lossless or extended WebP
+    /// image.
     /// </returns>
     public static (int Width, int Height)? WebpSize(byte[] bytes)
     {

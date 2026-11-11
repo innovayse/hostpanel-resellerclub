@@ -10,43 +10,29 @@ using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Configuration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
-using ChangeAnswer = Hostpanel.Sdk.Plugins.Results.OperationResult<
-    Hostpanel.Sdk.Plugins.Enums.RegistrarRefusalReason>;
-using OrderAnswer = Hostpanel.Sdk.Plugins.Results.ValueResult<
-    Hostpanel.Sdk.Plugins.Registrar.RegistrarOrder,
-    Hostpanel.Sdk.Plugins.Enums.RegistrarRefusalReason>;
+using ChangeAnswer = Hostpanel.Sdk.Plugins.Results.OperationResult<Hostpanel.Sdk.Plugins.Enums.RegistrarRefusalReason>;
 
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Application;
 
 /// <summary>
 /// The ResellerClub reseller API as a Hostpanel registrar plugin (<see cref="IRegistrarOperationsPlugin"/>). One
-/// instance serves
-/// the one reseller account each call carries, and the plugin keeps no state between calls. The reference the host
-/// keeps for
-/// a domain is its ResellerClub order id. Every change first looks at what the registrar holds and acts only when the
-/// wanted
-/// state is not already there, so a call the host repeats after a lost answer ends in the same state and answers
-/// <see cref="PanelOperationOutcome.AlreadyApplied"/>.
+/// instance serves the one reseller account each call carries, and the plugin keeps no state between calls. The
+/// reference the host keeps for a domain is its ResellerClub order id. Every change first looks at what the registrar
+/// holds and acts only when the wanted state is not already there, so a call the host repeats after a lost answer ends
+/// in the same state and answers <see cref="PanelOperationOutcome.AlreadyApplied"/>.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The plugin implements the main interface only. ResellerClub has no e-mail forwarding API, no WHOIS lookup and no
-/// call that
-/// switches DNS management off, so <see cref="IRegistrarEmailForwardingPlugin"/>, <see cref="IRegistrarWhoisPlugin"/>
-/// and
-/// <see cref="IRegistrarDnsManagementPlugin"/> are left out rather than answered with something made up. Cancelling an
-/// incoming transfer and the price list are answered <see cref="PanelOperationOutcome.NotSupported"/> for want of a
-/// call the
-/// plugin can rely on (see the README).
+/// call that switches DNS management off, so <see cref="IRegistrarEmailForwardingPlugin"/>,
+/// <see cref="IRegistrarWhoisPlugin"/> and <see cref="IRegistrarDnsManagementPlugin"/> are left out rather than
+/// answered with something made up (see the README).
 /// </para>
 /// <para>
-/// A refusal is answered only when ResellerClub states a clear reason in words the plugin recognises, with the caller's
-/// own
-/// values removed from them first. An outage, a throttled call, an answer that is not the API and a sentence it does
-/// not
-/// recognise throw, so the host treats the operation as unfinished and retries it. No answer, no log line and no
-/// exception
-/// carries the API key, an authorization code, a contact detail or the registrar's own text.
+/// ResellerClub states no error code, only a sentence, so a refusal is answered only for a whole sentence the vendor
+/// documents. An outage, a throttled call, an answer that is not the API and any other error sentence throw, so the
+/// host treats the operation as unfinished and retries it. No answer, no log line and no exception carries the API key,
+/// an authorization code, a contact detail or the registrar's own text.
 /// </para>
 /// </remarks>
 public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOperationsPlugin
@@ -58,6 +44,11 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
     /// The message of the exception thrown when the registrar does not report the state a change depends on.
     /// </summary>
     private const string StateNotReported = "ResellerClub did not report the current state of the domain.";
+
+    /// <summary>
+    /// The message of the exception thrown when the registrar accepted a renewal but its expiry did not move.
+    /// </summary>
+    private const string RenewalNotVisible = "ResellerClub accepted the renewal but the expiry did not move.";
 
     /// <summary>The host's transport, the only way the plugin reaches the registrar.</summary>
     private readonly IPanelTransport _transport;
@@ -117,13 +108,13 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
         var name = ResellerClubDomainName.TryParse(context.DomainName);
         if (name is null)
         {
-            return OrderAnswer.Refused(RegistrarRefusalReason.DomainUnavailable);
+            return OrderRefused(RegistrarRefusalReason.DomainUnavailable);
         }
 
         var held = await FindHeldAsync(api, name.FullName, ct);
         if (held.Outcome == ResellerClubOutcome.Ok)
         {
-            return OrderAnswer.AlreadyDone(OrderOf(held.Value));
+            return OrderAlreadyDone(held.Value);
         }
 
         if (held.Outcome == ResellerClubOutcome.Refused)
@@ -133,17 +124,17 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
 
         if (context.Years < 1)
         {
-            return OrderAnswer.Refused(RegistrarRefusalReason.Other);
+            return OrderRefused(RegistrarRefusalReason.Other);
         }
 
         if (!ResellerClubContacts.IsComplete(context.Contact))
         {
-            return OrderAnswer.Refused(RegistrarRefusalReason.ContactInvalid);
+            return OrderRefused(RegistrarRefusalReason.ContactInvalid);
         }
 
         if (!context.Nameservers.All(ResellerClubDomainName.IsValid))
         {
-            return OrderAnswer.Refused(RegistrarRefusalReason.NameserverInvalid);
+            return OrderRefused(RegistrarRefusalReason.NameserverInvalid);
         }
 
         var customer = await api.EnsureCustomerAsync(context.Contact, ct);
@@ -152,8 +143,8 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
             return NotDone<RegistrarOrder>(customer);
         }
 
-        // A repeat after a lost answer is caught above, before a second contact is stored.
-        var contact = await api.AddContactAsync(customer.Value, context.Contact, ct);
+        // A repeat after a lost answer finds the contact the first attempt stored instead of storing another.
+        var contact = await api.EnsureContactAsync(customer.Value, context.Contact, ct);
         if (contact.Outcome != ResellerClubOutcome.Ok)
         {
             return NotDone<RegistrarOrder>(contact);
@@ -182,7 +173,7 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
         Logger.LogInformation("ResellerClub registered order {OrderId}.", created.Value);
         var registered = await api.GetDomainAsync(created.Value, ct);
         return registered.Outcome == ResellerClubOutcome.Ok
-            ? OrderAnswer.Done(OrderOf(registered.Value))
+            ? OrderDone(registered.Value)
             : NotDone<RegistrarOrder>(registered);
     }
 
@@ -200,13 +191,13 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
         var name = ResellerClubDomainName.TryParse(context.DomainName);
         if (name is null)
         {
-            return OrderAnswer.Refused(RegistrarRefusalReason.TransferNotAllowed);
+            return OrderRefused(RegistrarRefusalReason.TransferNotAllowed);
         }
 
         var held = await FindHeldAsync(api, name.FullName, ct);
         if (held.Outcome == ResellerClubOutcome.Ok)
         {
-            return OrderAnswer.AlreadyDone(OrderOf(held.Value));
+            return OrderAlreadyDone(held.Value);
         }
 
         if (held.Outcome == ResellerClubOutcome.Refused)
@@ -216,12 +207,12 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
 
         if (string.IsNullOrWhiteSpace(context.EppCode))
         {
-            return OrderAnswer.Refused(RegistrarRefusalReason.EppCodeInvalid);
+            return OrderRefused(RegistrarRefusalReason.EppCodeInvalid);
         }
 
         if (!ResellerClubContacts.IsComplete(context.Contact))
         {
-            return OrderAnswer.Refused(RegistrarRefusalReason.ContactInvalid);
+            return OrderRefused(RegistrarRefusalReason.ContactInvalid);
         }
 
         var customer = await api.EnsureCustomerAsync(context.Contact, ct);
@@ -230,19 +221,19 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
             return NotDone<RegistrarOrder>(customer);
         }
 
-        var contact = await api.AddContactAsync(customer.Value, context.Contact, ct);
+        var contact = await api.EnsureContactAsync(customer.Value, context.Contact, ct);
         if (contact.Outcome != ResellerClubOutcome.Ok)
         {
             return NotDone<RegistrarOrder>(contact);
         }
 
-        var request = new ResellerClubTransferRequest(
+        var order = new ResellerClubTransferOrder(
             name.FullName,
             context.EppCode.Trim(),
             context.WhoisPrivacy,
             customer.Value,
             contact.Value);
-        var created = await api.TransferAsync(request, ct);
+        var created = await api.TransferAsync(order, ct);
         if (created.Outcome != ResellerClubOutcome.Ok)
         {
             return NotDone<RegistrarOrder>(created);
@@ -251,7 +242,7 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
         Logger.LogInformation("ResellerClub started the transfer of order {OrderId}.", created.Value);
         var started = await api.GetDomainAsync(created.Value, ct);
         return started.Outcome == ResellerClubOutcome.Ok
-            ? OrderAnswer.Done(OrderOf(started.Value))
+            ? OrderDone(started.Value)
             : NotDone<RegistrarOrder>(started);
     }
 
@@ -274,7 +265,7 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
 
         if (context.Years < 1)
         {
-            return OrderAnswer.Refused(RegistrarRefusalReason.Other);
+            return OrderRefused(RegistrarRefusalReason.Other);
         }
 
         var domain = held.Value;
@@ -286,13 +277,13 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
         // The registrar's expiry is the only proof that an earlier attempt already renewed.
         if (context.CurrentExpiresAt is { } before && expiresAt >= before.AddYears(context.Years))
         {
-            return OrderAnswer.AlreadyDone(OrderOf(domain));
+            return OrderAlreadyDone(domain);
         }
 
         var renewed = await api.RenewAsync(domain.OrderId, context.Years, expiresAt, ct);
         if (renewed.Refusal is { } reason)
         {
-            return OrderAnswer.Refused(reason);
+            return OrderRefused(reason);
         }
 
         var after = await api.GetDomainAsync(domain.OrderId, ct);
@@ -303,11 +294,11 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
 
         if (after.Value.ExpiresAt is not { } newExpiry || newExpiry <= expiresAt)
         {
-            throw new InvalidOperationException("ResellerClub accepted the renewal but the expiry did not move.");
+            throw new InvalidOperationException(RenewalNotVisible);
         }
 
         Logger.LogInformation("ResellerClub renewed order {OrderId}.", domain.OrderId);
-        return OrderAnswer.Done(OrderOf(after.Value));
+        return OrderDone(after.Value);
     }
 
     /// <inheritdoc/>
@@ -318,7 +309,7 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
         return ReadDomainAsync(
             context.Connection,
             context.Domain,
-            (_, domain) => Task.FromResult(OrderAnswer.Done(OrderOf(domain))),
+            (_, domain) => Task.FromResult(OrderDone(domain)),
             ct);
     }
 
@@ -327,7 +318,20 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
         RegistrarDomainContext context,
         CancellationToken ct)
     {
-        return Task.FromResult(ChangeAnswer.NotSupported());
+        return ChangeDomainAsync(
+            context.Connection,
+            context.Domain,
+            async (api, domain) =>
+            {
+                // Only an order the registrar has not finished is a transfer that still awaits approval.
+                if (domain.Status == ResellerClubDomainStatus.Active)
+                {
+                    return ChangeAnswer.Refused(RegistrarRefusalReason.TransferNotAllowed);
+                }
+
+                return Applied(await api.CancelTransferAsync(domain.OrderId, ct));
+            },
+            ct);
     }
 
     /// <inheritdoc/>
@@ -346,9 +350,7 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
         return ReadDomainAsync(
             context.Connection,
             context.Domain,
-            (_, domain) => Task.FromResult(domain.EppCode is { } code
-                ? ValueResult<RegistrarEppCode, RegistrarRefusalReason>.Done(code)
-                : ValueResult<RegistrarEppCode, RegistrarRefusalReason>.NotSupported()),
+            (_, domain) => Task.FromResult(EppCodeOf(domain)),
             ct);
     }
 
@@ -379,15 +381,12 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
             context.Domain,
             async (api, domain) =>
             {
-                var current = domain.Nameservers.Select(
-                    nameserver => ResellerClubDomainName.TryParse(nameserver)?.FullName ?? nameserver);
-                if (current.SequenceEqual(wanted, StringComparer.Ordinal))
+                if (domain.Nameservers.Select(CanonicalName).SequenceEqual(wanted, StringComparer.Ordinal))
                 {
                     return ChangeAnswer.AlreadyDone();
                 }
 
-                var applied = await api.SetNameserversAsync(domain.OrderId, wanted, ct);
-                return Applied(applied);
+                return Applied(await api.SetNameserversAsync(domain.OrderId, wanted, ct));
             },
             ct);
     }
@@ -436,9 +435,7 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
         return ReadDomainAsync(
             context.Connection,
             context.Domain,
-            (_, domain) => Task.FromResult(domain.Registrant is { } contact
-                ? ValueResult<RegistrarContact, RegistrarRefusalReason>.Done(contact)
-                : ValueResult<RegistrarContact, RegistrarRefusalReason>.NotFound()),
+            (_, domain) => Task.FromResult(RegistrantOf(domain)),
             ct);
     }
 
@@ -463,7 +460,7 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
                 }
 
                 var customerId = domain.CustomerId ?? throw new InvalidOperationException(StateNotReported);
-                var contact = await api.AddContactAsync(customerId, context.Contact, ct);
+                var contact = await api.EnsureContactAsync(customerId, context.Contact, ct);
                 if (contact.Outcome != ResellerClubOutcome.Ok)
                 {
                     return NotDone(contact);
@@ -482,22 +479,7 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
         return ReadDomainAsync(
             context.Connection,
             context.Domain,
-            async (api, domain) =>
-            {
-                var records = new List<RegistrarDnsRecord>();
-                foreach (var type in ResellerClubDnsRecords.SupportedTypes)
-                {
-                    var listed = await api.ListDnsRecordsAsync(domain.Name, type, ct);
-                    if (listed.Outcome != ResellerClubOutcome.Ok)
-                    {
-                        return NotDone<IReadOnlyList<RegistrarDnsRecord>>(listed);
-                    }
-
-                    records.AddRange(listed.Value);
-                }
-
-                return ValueResult<IReadOnlyList<RegistrarDnsRecord>, RegistrarRefusalReason>.Done(records);
-            },
+            (api, domain) => ZoneOfAsync(api, domain, ct),
             ct);
     }
 
@@ -516,13 +498,13 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
             context.Domain,
             async (api, domain) =>
             {
-                var present = await HasRecordAsync(api, domain, context.Record, ct);
-                if (present.Outcome != ResellerClubOutcome.Ok)
+                var present = await FindRecordAsync(api, domain, context.Record, ct);
+                if (present.Outcome == ResellerClubOutcome.Refused)
                 {
                     return NotDone(present);
                 }
 
-                return present.Value
+                return present.Outcome == ResellerClubOutcome.Ok
                     ? ChangeAnswer.AlreadyDone()
                     : Applied(await api.AddDnsRecordAsync(domain.Name, context.Record, ct));
             },
@@ -544,54 +526,7 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
         return await ChangeDomainAsync(
             context.Connection,
             context.Domain,
-            async (api, domain) =>
-            {
-                var hasCurrent = await HasRecordAsync(api, domain, context.Current, ct);
-                if (hasCurrent.Outcome != ResellerClubOutcome.Ok)
-                {
-                    return NotDone(hasCurrent);
-                }
-
-                var hasUpdated = await HasRecordAsync(api, domain, context.Updated, ct);
-                if (hasUpdated.Outcome != ResellerClubOutcome.Ok)
-                {
-                    return NotDone(hasUpdated);
-                }
-
-                if (ResellerClubDnsRecords.Same(context.Current, context.Updated))
-                {
-                    if (!hasCurrent.Value)
-                    {
-                        return ChangeAnswer.NotFound();
-                    }
-
-                    // Only the time to live or the priority differs: the registrar has no call the plugin can rely on
-                    // to change them in place.
-                    var unchanged = context.Current.Ttl == context.Updated.Ttl
-                        && context.Current.Priority == context.Updated.Priority;
-                    return unchanged
-                        ? ChangeAnswer.AlreadyDone()
-                        : ChangeAnswer.NotSupported();
-                }
-
-                if (!hasCurrent.Value)
-                {
-                    return hasUpdated.Value ? ChangeAnswer.AlreadyDone() : ChangeAnswer.NotFound();
-                }
-
-                // The new record goes in before the old one comes out, so a lost answer leaves a state the retry can
-                // finish.
-                if (!hasUpdated.Value)
-                {
-                    var added = Applied(await api.AddDnsRecordAsync(domain.Name, context.Updated, ct));
-                    if (added.Outcome == PanelOperationOutcome.Refused)
-                    {
-                        return added;
-                    }
-                }
-
-                return Applied(await api.DeleteDnsRecordAsync(domain.Name, context.Current, ct));
-            },
+            (api, domain) => UpdateRecordAsync(api, domain, context, ct),
             ct);
     }
 
@@ -610,13 +545,13 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
             context.Domain,
             async (api, domain) =>
             {
-                var present = await HasRecordAsync(api, domain, context.Record, ct);
-                if (present.Outcome != ResellerClubOutcome.Ok)
+                var present = await FindRecordAsync(api, domain, context.Record, ct);
+                if (present.Outcome == ResellerClubOutcome.Refused)
                 {
                     return NotDone(present);
                 }
 
-                return present.Value
+                return present.Outcome == ResellerClubOutcome.Ok
                     ? Applied(await api.DeleteDnsRecordAsync(domain.Name, context.Record, ct))
                     : ChangeAnswer.AlreadyDone();
             },
@@ -624,11 +559,20 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
     }
 
     /// <inheritdoc/>
-    public Task<ValueResult<IReadOnlyList<RegistrarTldPricing>, RegistrarRefusalReason>> GetTldPricingAsync(
+    public async Task<ValueResult<IReadOnlyList<RegistrarTldPricing>, RegistrarRefusalReason>> GetTldPricingAsync(
         RegistrarPricingContext context,
         CancellationToken ct)
     {
-        return Task.FromResult(ValueResult<IReadOnlyList<RegistrarTldPricing>, RegistrarRefusalReason>.NotSupported());
+        var api = ApiFor(context.Connection);
+        if (api is null)
+        {
+            return NotConfigured<IReadOnlyList<RegistrarTldPricing>>();
+        }
+
+        var priced = await api.GetTldPricingAsync(ct);
+        return priced.Outcome == ResellerClubOutcome.Ok
+            ? ValueResult<IReadOnlyList<RegistrarTldPricing>, RegistrarRefusalReason>.Done(priced.Value)
+            : NotDone<IReadOnlyList<RegistrarTldPricing>>(priced);
     }
 
     /// <inheritdoc/>
@@ -669,6 +613,57 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
         return new RegistrarOrder(domain.OrderId, domain.ExpiresAt, domain.Status != ResellerClubDomainStatus.Active);
     }
 
+    /// <summary>Answers an order operation with the order the registrar holds.</summary>
+    /// <param name="domain">The order as ResellerClub holds it.</param>
+    /// <returns>The order, as a success.</returns>
+    private static ValueResult<RegistrarOrder, RegistrarRefusalReason> OrderDone(ResellerClubDomain domain)
+    {
+        return ValueResult<RegistrarOrder, RegistrarRefusalReason>.Done(OrderOf(domain));
+    }
+
+    /// <summary>Answers an order operation whose work an earlier attempt already did.</summary>
+    /// <param name="domain">The order as ResellerClub holds it.</param>
+    /// <returns>The order, as already applied.</returns>
+    private static ValueResult<RegistrarOrder, RegistrarRefusalReason> OrderAlreadyDone(ResellerClubDomain domain)
+    {
+        return ValueResult<RegistrarOrder, RegistrarRefusalReason>.AlreadyDone(OrderOf(domain));
+    }
+
+    /// <summary>Answers an order operation with a refusal.</summary>
+    /// <param name="reason">Why the operation is refused.</param>
+    /// <returns>The refusal.</returns>
+    private static ValueResult<RegistrarOrder, RegistrarRefusalReason> OrderRefused(RegistrarRefusalReason reason)
+    {
+        return ValueResult<RegistrarOrder, RegistrarRefusalReason>.Refused(reason);
+    }
+
+    /// <summary>Reads the authorization code of an order.</summary>
+    /// <param name="domain">The order as ResellerClub holds it.</param>
+    /// <returns>The code, as a success.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The registrar revealed no code for a domain it holds, which is an unknown state and not a registrar that never
+    /// reveals one.
+    /// </exception>
+    private static ValueResult<RegistrarEppCode, RegistrarRefusalReason> EppCodeOf(ResellerClubDomain domain)
+    {
+        if (domain.EppCode is not { } code)
+        {
+            throw new InvalidOperationException(StateNotReported);
+        }
+
+        return ValueResult<RegistrarEppCode, RegistrarRefusalReason>.Done(code);
+    }
+
+    /// <summary>Reads the registrant contact of an order.</summary>
+    /// <param name="domain">The order as ResellerClub holds it.</param>
+    /// <returns>The contact, or nothing found when the registrar holds no contact for the order.</returns>
+    private static ValueResult<RegistrarContact, RegistrarRefusalReason> RegistrantOf(ResellerClubDomain domain)
+    {
+        return domain.Registrant is { } contact
+            ? ValueResult<RegistrarContact, RegistrarRefusalReason>.Done(contact)
+            : ValueResult<RegistrarContact, RegistrarRefusalReason>.NotFound();
+    }
+
     /// <summary>Builds the answer of a value operation for a plugin whose account is not usable.</summary>
     /// <typeparam name="TValue">The value the operation answers.</typeparam>
     /// <returns>
@@ -695,13 +690,17 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
     private static ValueResult<TValue, RegistrarRefusalReason> NotDone<TValue>(ResellerClubAnswer failed)
         where TValue : class
     {
-        return failed.Outcome switch
+        if (failed.Outcome == ResellerClubOutcome.NotFound)
         {
-            ResellerClubOutcome.NotFound => ValueResult<TValue, RegistrarRefusalReason>.NotFound(),
-            ResellerClubOutcome.Refused when failed.Refusal is { } reason
-                => ValueResult<TValue, RegistrarRefusalReason>.Refused(reason),
-            _ => throw new InvalidOperationException("An answer that succeeded is not a failure."),
-        };
+            return ValueResult<TValue, RegistrarRefusalReason>.NotFound();
+        }
+
+        if (failed.Refusal is { } reason)
+        {
+            return ValueResult<TValue, RegistrarRefusalReason>.Refused(reason);
+        }
+
+        throw new InvalidOperationException(ResellerClubAnswer.NoFailure);
     }
 
     /// <summary>Turns an answer that did not succeed into the answer of a change.</summary>
@@ -710,12 +709,17 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
     /// <exception cref="InvalidOperationException"><paramref name="failed"/> succeeded.</exception>
     private static ChangeAnswer NotDone(ResellerClubAnswer failed)
     {
-        return failed.Outcome switch
+        if (failed.Outcome == ResellerClubOutcome.NotFound)
         {
-            ResellerClubOutcome.NotFound => ChangeAnswer.NotFound(),
-            ResellerClubOutcome.Refused when failed.Refusal is { } reason => ChangeAnswer.Refused(reason),
-            _ => throw new InvalidOperationException("An answer that succeeded is not a failure."),
-        };
+            return ChangeAnswer.NotFound();
+        }
+
+        if (failed.Refusal is { } reason)
+        {
+            return ChangeAnswer.Refused(reason);
+        }
+
+        throw new InvalidOperationException(ResellerClubAnswer.NoFailure);
     }
 
     /// <summary>Turns the answer of a change call into the answer of the operation.</summary>
@@ -726,15 +730,12 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
         return applied.Refusal is { } reason ? ChangeAnswer.Refused(reason) : ChangeAnswer.Done();
     }
 
-    /// <summary>Builds the client for the account of a call.</summary>
-    /// <param name="connection">The saved registrar account.</param>
-    /// <returns>
-    /// The client, or <see langword="null"/> when the account lacks its id or key or its address cannot be used.
-    /// </returns>
-    private IResellerClubApi? ApiFor(RegistrarConnection connection)
+    /// <summary>Writes a nameserver the way it is compared: in lower case and without a final dot.</summary>
+    /// <param name="nameserver">The nameserver as the registrar reports it.</param>
+    /// <returns>The nameserver; the text itself when it is not a host name.</returns>
+    private static string CanonicalName(string nameserver)
     {
-        var endpoint = ResellerClubEndpoint.TryCreate(connection);
-        return endpoint is null ? null : new ResellerClubApiClient(_transport.CreateClient(), endpoint, Logger);
+        return ResellerClubDomainName.TryParse(nameserver)?.FullName ?? nameserver;
     }
 
     /// <summary>Finds a domain by name among the orders of the account and reads it.</summary>
@@ -774,12 +775,13 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
         }
 
         var held = await FindHeldAsync(api, name.FullName, ct);
-        return held.Outcome == ResellerClubOutcome.Ok && !string.Equals(
-            held.Value.OrderId,
-            domain.RegistrarRef,
-            StringComparison.Ordinal)
-            ? ResellerClubResult<ResellerClubDomain>.NotFound()
-            : held;
+        if (held.Outcome != ResellerClubOutcome.Ok)
+        {
+            return held;
+        }
+
+        var isTheReferencedOrder = string.Equals(held.Value.OrderId, domain.RegistrarRef, StringComparison.Ordinal);
+        return isTheReferencedOrder ? held : ResellerClubResult<ResellerClubDomain>.NotFound();
     }
 
     /// <summary>
@@ -796,11 +798,50 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
         IReadOnlyList<string> requested,
         CancellationToken ct)
     {
-        return requested.Count > 0
-            ? Task.FromResult(
-                ResellerClubResult<IReadOnlyList<string>>.Ok(
-                    requested.Select(nameserver => nameserver.Trim().ToLowerInvariant()).ToList()))
-            : api.GetDefaultNameserversAsync(customerId, ct);
+        if (requested.Count == 0)
+        {
+            return api.GetDefaultNameserversAsync(customerId, ct);
+        }
+
+        IReadOnlyList<string> chosen = requested.Select(nameserver => nameserver.Trim().ToLowerInvariant()).ToList();
+        return Task.FromResult(ResellerClubResult<IReadOnlyList<string>>.Ok(chosen));
+    }
+
+    /// <summary>Reads every record of the zone of a domain, type after type.</summary>
+    /// <param name="api">The client.</param>
+    /// <param name="domain">The domain order.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The records, or the refusal of the first type the registrar refused to list.</returns>
+    private static async Task<ValueResult<IReadOnlyList<RegistrarDnsRecord>, RegistrarRefusalReason>> ZoneOfAsync(
+        IResellerClubApi api,
+        ResellerClubDomain domain,
+        CancellationToken ct)
+    {
+        var records = new List<RegistrarDnsRecord>();
+        foreach (var type in ResellerClubDnsRecords.SupportedTypes)
+        {
+            var listed = await api.ListDnsRecordsAsync(domain.Name, type, ct);
+            if (listed.Outcome != ResellerClubOutcome.Ok)
+            {
+                return NotDone<IReadOnlyList<RegistrarDnsRecord>>(listed);
+            }
+
+            records.AddRange(listed.Value);
+        }
+
+        return ValueResult<IReadOnlyList<RegistrarDnsRecord>, RegistrarRefusalReason>.Done(records);
+    }
+
+    /// <summary>Builds the client for the account of a call.</summary>
+    /// <param name="connection">The saved registrar account.</param>
+    /// <returns>
+    /// The client, or <see langword="null"/> when the account lacks its id or key or its address is not a ResellerClub
+    /// one.
+    /// </returns>
+    private IResellerClubApi? ApiFor(RegistrarConnection connection)
+    {
+        var endpoint = ResellerClubEndpoint.TryCreate(connection);
+        return endpoint is null ? null : new ResellerClubApiClient(_transport.CreateClient(), endpoint, Logger);
     }
 
     /// <summary>Runs a read on a domain the account holds.</summary>
@@ -889,21 +930,91 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
             ct);
     }
 
-    /// <summary>Tells whether the zone of a domain already holds a record, found by its type, host and value.</summary>
+    /// <summary>Finds the record of a zone that a given record stands for, by its type, host and value.</summary>
     /// <param name="api">The client.</param>
     /// <param name="domain">The domain order.</param>
     /// <param name="record">The record to look for.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns><see langword="true"/> when the zone holds it.</returns>
-    private static async Task<ResellerClubResult<bool>> HasRecordAsync(
+    /// <returns>
+    /// The record as the zone holds it, <see cref="ResellerClubOutcome.NotFound"/> when the zone holds no such record,
+    /// or a refusal.
+    /// </returns>
+    private static async Task<ResellerClubResult<RegistrarDnsRecord>> FindRecordAsync(
         IResellerClubApi api,
         ResellerClubDomain domain,
         RegistrarDnsRecord record,
         CancellationToken ct)
     {
         var listed = await api.ListDnsRecordsAsync(domain.Name, record.Type, ct);
-        return listed.Outcome == ResellerClubOutcome.Ok
-            ? ResellerClubResult<bool>.Ok(listed.Value.Any(existing => ResellerClubDnsRecords.Same(existing, record)))
-            : ResellerClubResult<bool>.Unfinished(listed);
+        if (listed.Outcome != ResellerClubOutcome.Ok)
+        {
+            return ResellerClubResult<RegistrarDnsRecord>.Unfinished(listed);
+        }
+
+        var held = listed.Value.FirstOrDefault(existing => ResellerClubDnsRecords.Same(existing, record));
+        if (held is null)
+        {
+            return ResellerClubResult<RegistrarDnsRecord>.NotFound();
+        }
+
+        return ResellerClubResult<RegistrarDnsRecord>.Ok(held);
+    }
+
+    /// <summary>Changes a record of a zone to the wanted content, doing nothing when it already has it.</summary>
+    /// <param name="api">The client.</param>
+    /// <param name="domain">The domain order.</param>
+    /// <param name="context">The account, the domain, the record as it is now and the content it should have.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>Succeeded, already applied, nothing found, or a refusal.</returns>
+    private static async Task<ChangeAnswer> UpdateRecordAsync(
+        IResellerClubApi api,
+        ResellerClubDomain domain,
+        RegistrarDnsRecordUpdateContext context,
+        CancellationToken ct)
+    {
+        var current = await FindRecordAsync(api, domain, context.Current, ct);
+        if (current.Outcome == ResellerClubOutcome.Refused)
+        {
+            return NotDone(current);
+        }
+
+        var updated = await FindRecordAsync(api, domain, context.Updated, ct);
+        if (updated.Outcome == ResellerClubOutcome.Refused)
+        {
+            return NotDone(updated);
+        }
+
+        var hasCurrent = current.Outcome == ResellerClubOutcome.Ok;
+        var hasUpdated = updated.Outcome == ResellerClubOutcome.Ok;
+        if (ResellerClubDnsRecords.Same(context.Current, context.Updated))
+        {
+            // The record keeps its type, host and value: only its time to live or priority can differ, and the
+            // registrar changes those in place.
+            if (!hasCurrent)
+            {
+                return ChangeAnswer.NotFound();
+            }
+
+            return ResellerClubDnsRecords.HasWantedTiming(current.Value, context.Updated)
+                ? ChangeAnswer.AlreadyDone()
+                : Applied(await api.UpdateDnsRecordAsync(domain.Name, current.Value, context.Updated, ct));
+        }
+
+        if (!hasCurrent)
+        {
+            return hasUpdated ? ChangeAnswer.AlreadyDone() : ChangeAnswer.NotFound();
+        }
+
+        // The new record goes in before the old one comes out, so a lost answer leaves a state the retry can finish.
+        if (!hasUpdated)
+        {
+            var added = Applied(await api.AddDnsRecordAsync(domain.Name, context.Updated, ct));
+            if (added.Outcome == PanelOperationOutcome.Refused)
+            {
+                return added;
+            }
+        }
+
+        return Applied(await api.DeleteDnsRecordAsync(domain.Name, context.Current, ct));
     }
 }

@@ -9,11 +9,9 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Support;
 
 /// <summary>
 /// The fake of the ResellerClub API: an <see cref="HttpMessageHandler"/> that keeps the state of a few domains,
-/// customers and
-/// contacts and answers the calls the plugin makes the way this plugin assumes ResellerClub does (see the README). It
-/// records every request, charges a balance, and refuses what the real API would refuse, so a test can prove that the
-/// plugin
-/// asks before it acts and never repeats a purchase.
+/// customers and contacts and answers the calls the plugin makes the way this plugin assumes ResellerClub does (see the
+/// README). It records every request, charges a balance, and refuses what the real API would refuse, so a test can
+/// prove that the plugin asks before it acts and never repeats a purchase.
 /// </summary>
 internal sealed class FakeResellerClub : HttpMessageHandler
 {
@@ -25,6 +23,14 @@ internal sealed class FakeResellerClub : HttpMessageHandler
 
     /// <summary>The price of one year of a registration, a transfer or a renewal.</summary>
     public const decimal PricePerYear = 10m;
+
+    /// <summary>The currency the reseller pays the registrar in.</summary>
+    public const string CurrencyCode = "USD";
+
+    /// <summary>
+    /// The sentence the API documents for a call from an address that is not on the IP whitelist of the account.
+    /// </summary>
+    public const string NotWhitelistedSentence = "Access Denied. You are not allowed to perform this action";
 
     /// <summary>The first nameserver the fake gives a new customer's domains.</summary>
     public const string DefaultNameserver1 = "ns1.default.example.test";
@@ -95,6 +101,15 @@ internal sealed class FakeResellerClub : HttpMessageHandler
     /// <summary>Gets how many renewals the fake carried out.</summary>
     public int RenewCalls { get; private set; }
 
+    /// <summary>Answers every request to one path with a fixed response; the fake answers all the others.</summary>
+    /// <param name="path">The call path, such as <c>domains/register.json</c>.</param>
+    /// <param name="status">The HTTP status of the response.</param>
+    /// <param name="json">The body of the response.</param>
+    public void Intercept(string path, HttpStatusCode status, string json)
+    {
+        Interceptor = request => request.Path == path ? Reply(status, json) : null;
+    }
+
     /// <summary>Counts the requests sent to one call path.</summary>
     /// <param name="path">The call path, such as <c>domains/register.json</c>.</param>
     /// <returns>The number of requests.</returns>
@@ -115,7 +130,7 @@ internal sealed class FakeResellerClub : HttpMessageHandler
         var domain = new FakeDomain(NextId(), name, expiresAt)
         {
             CustomerId = customerId,
-            ContactId = StoreContact(ContactFields(holder)),
+            ContactId = StoreContact(ContactFields(holder, customerId)),
         };
         _domains.Add(name, domain);
         return domain;
@@ -179,13 +194,14 @@ internal sealed class FakeResellerClub : HttpMessageHandler
         var address = request.RequestUri ?? throw new InvalidOperationException("The request has no address.");
         var body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
         var parsed = HttpUtility.ParseQueryString(body);
-        var fields = parsed.AllKeys.OfType<string>().ToDictionary(
-            key => key,
-            key => parsed.GetValues(key) ?? [],
-            StringComparer.Ordinal);
-        var path = address.AbsolutePath.StartsWith(
-            ApiPrefix,
-            StringComparison.Ordinal) ? address.AbsolutePath[ApiPrefix.Length..] : address.AbsolutePath;
+        var fields = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        foreach (var key in parsed.AllKeys.OfType<string>())
+        {
+            fields[key] = parsed.GetValues(key) ?? [];
+        }
+
+        var absolute = address.AbsolutePath;
+        var path = absolute.StartsWith(ApiPrefix, StringComparison.Ordinal) ? absolute[ApiPrefix.Length..] : absolute;
         var recorded = new RecordedRequest(request.Method, address, path, fields);
         Requests.Add(recorded);
 
@@ -230,6 +246,11 @@ internal sealed class FakeResellerClub : HttpMessageHandler
             return AddRecord(request);
         }
 
+        if (request.Path.StartsWith("dns/manage/update-", StringComparison.Ordinal))
+        {
+            return UpdateRecord(request);
+        }
+
         if (request.Path.StartsWith("dns/manage/delete-", StringComparison.Ordinal))
         {
             return DeleteRecord(request);
@@ -242,6 +263,7 @@ internal sealed class FakeResellerClub : HttpMessageHandler
             "domains/details.json" => Details(request),
             "domains/register.json" => Register(request),
             "domains/transfer.json" => Transfer(request),
+            "domains/cancel-transfer.json" => CancelTransfer(request),
             "domains/renew.json" => Renew(request),
             "domains/modify-ns.json" => Change(request, domain => domain.Nameservers = request.Fields["ns"].ToList()),
             "domains/enable-theft-protection.json" => Change(request, domain => domain.Locked = true),
@@ -258,6 +280,10 @@ internal sealed class FakeResellerClub : HttpMessageHandler
             "customers/search.json" => SearchCustomers(request),
             "customers/signup.json" => Signup(request),
             "contacts/add.json" => AddContact(request),
+            "contacts/search.json" => SearchContacts(request),
+            "resellers/details.json" => ResellerDetails(),
+            "products/details.json" => ProductDetails(),
+            "products/reseller-cost-price.json" => CostPrices(),
             "dns/manage/search-records.json" => SearchRecords(request),
             _ => Reply(HttpStatusCode.OK, Failure("No such call")),
         };
@@ -326,8 +352,9 @@ internal sealed class FakeResellerClub : HttpMessageHandler
 
     /// <summary>Writes a contact as the fields the plugin sends.</summary>
     /// <param name="contact">The contact.</param>
+    /// <param name="customerId">The customer the contact belongs to.</param>
     /// <returns>The fields.</returns>
-    private static Dictionary<string, string> ContactFields(RegistrarContact contact)
+    private static Dictionary<string, string> ContactFields(RegistrarContact contact, string customerId)
     {
         var phone = contact.Phone.TrimStart('+').Split('.');
         var fields = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -342,6 +369,8 @@ internal sealed class FakeResellerClub : HttpMessageHandler
             ["zipcode"] = contact.PostalCode,
             ["phone-cc"] = phone[0],
             ["phone"] = phone[1],
+            ["customer-id"] = customerId,
+            ["type"] = "Contact",
         };
         if (contact.Address2 is not null)
         {
@@ -675,6 +704,106 @@ internal sealed class FakeResellerClub : HttpMessageHandler
             : Change(request, domain => domain.Privacy = request.Field("protect-privacy") == "true");
     }
 
+    /// <summary>Answers the cancelling of a transfer, which only an order that is not finished allows.</summary>
+    /// <param name="request">The request.</param>
+    /// <returns>The response.</returns>
+    private HttpResponseMessage CancelTransfer(RecordedRequest request)
+    {
+        var domain = ByOrder(request);
+        if (domain is null || domain.Active)
+        {
+            return Refuse("No transfer awaits approval for the order");
+        }
+
+        _domains.Remove(domain.Name);
+        return Success(null);
+    }
+
+    /// <summary>Answers a search of the contacts of one customer.</summary>
+    /// <param name="request">The request.</param>
+    /// <returns>The response.</returns>
+    private HttpResponseMessage SearchContacts(RecordedRequest request)
+    {
+        var customerId = request.Field("customer-id");
+        var email = request.Field("email");
+        var rows = _contacts
+            .Where(contact => contact.Value.GetValueOrDefault("customer-id") == customerId)
+            .Where(contact => email is null || string.Equals(contact.Value["email"], email, StringComparison.Ordinal))
+            .Select(contact => ContactRow(contact.Key, contact.Value))
+            .ToList();
+        return Rows(request, rows);
+    }
+
+    /// <summary>Writes a stored contact as a row of a contact search.</summary>
+    /// <param name="contactId">The contact id.</param>
+    /// <param name="fields">The fields the contact was stored with.</param>
+    /// <returns>The row.</returns>
+    private static Dictionary<string, object> ContactRow(string contactId, Dictionary<string, string> fields)
+    {
+        return new Dictionary<string, object>
+        {
+            ["entity.entityid"] = contactId,
+            ["entity.currentstatus"] = "Active",
+            ["contact.name"] = fields["name"],
+            ["contact.company"] = fields["company"],
+            ["contact.emailaddr"] = fields["email"],
+            ["contact.address1"] = fields["address-line-1"],
+            ["contact.address2"] = fields.GetValueOrDefault("address-line-2", string.Empty),
+            ["contact.city"] = fields["city"],
+            ["contact.state"] = fields["state"],
+            ["contact.country"] = fields["country"],
+            ["contact.zip"] = fields["zipcode"],
+            ["contact.telnocc"] = fields["phone-cc"],
+            ["contact.telno"] = fields["phone"],
+        };
+    }
+
+    /// <summary>Answers the details of the reseller account: the currency it sells in and the one it pays in.</summary>
+    /// <returns>The response.</returns>
+    private static HttpResponseMessage ResellerDetails()
+    {
+        return Answer(
+            new Dictionary<string, object>
+            {
+                ["sellingcurrencysymbol"] = "EUR",
+                ["accountingcurrencysymbol"] = CurrencyCode,
+            });
+    }
+
+    /// <summary>Answers the product list: two domain products, one with two top level domains, and hosting.</summary>
+    /// <returns>The response.</returns>
+    private static HttpResponseMessage ProductDetails()
+    {
+        return Answer(
+            new Dictionary<string, object>
+            {
+                ["domcno"] = new Dictionary<string, object> { ["tldlist"] = new[] { "com", "net" } },
+                ["dotorg"] = new Dictionary<string, object> { ["tldlist"] = new[] { "org" } },
+                ["hosting"] = new Dictionary<string, object> { ["no_of_mail_accounts"] = 5 },
+            });
+    }
+
+    /// <summary>Answers the cost prices: some prices are text and some are numbers, as the API mixes them.</summary>
+    /// <returns>The response.</returns>
+    private static HttpResponseMessage CostPrices()
+    {
+        return Answer(
+            new Dictionary<string, object>
+            {
+                ["domcno"] = new Dictionary<string, object>
+                {
+                    ["addnewdomain"] = new Dictionary<string, object> { ["1"] = "9.50", ["2"] = 19 },
+                    ["addtransferdomain"] = new Dictionary<string, object> { ["1"] = "9.00" },
+                    ["renewdomain"] = new Dictionary<string, object> { ["1"] = 10.5, ["2"] = 21 },
+                },
+                ["dotorg"] = new Dictionary<string, object>
+                {
+                    ["addnewdomain"] = new Dictionary<string, object> { ["1"] = "11.25" },
+                },
+                ["hosting"] = new Dictionary<string, object> { ["plan"] = 1 },
+            });
+    }
+
     /// <summary>Answers a search of the records of one type in a zone.</summary>
     /// <param name="request">The request.</param>
     /// <returns>The response.</returns>
@@ -708,29 +837,54 @@ internal sealed class FakeResellerClub : HttpMessageHandler
     private HttpResponseMessage AddRecord(RecordedRequest request)
     {
         var domain = ByName(request);
-        var word = request.Path["dns/manage/add-".Length..].Replace(
-            "-record.json",
-            string.Empty,
-            StringComparison.Ordinal);
-        if (domain is null || !RecordTypes.TryGetValue(word, out var type))
+        var type = RecordTypeOf(request, "dns/manage/add-");
+        if (domain is null || type is null)
         {
             return Refuse("The domain is not in the account");
         }
 
         var host = (request.Field("host") ?? string.Empty).ToLowerInvariant();
         var value = request.Field("value") ?? string.Empty;
-        if (domain.Zone.Any(record => record.Type == type && record.Host == host && record.Value == value))
+        if (domain.Zone.Any(record => Holds(record, type, host, value)))
         {
             return Refuse("The record already exists");
         }
 
         var ttl = int.Parse(request.Field("ttl") ?? "14400", CultureInfo.InvariantCulture);
-        int? priority = int.TryParse(
-            request.Field("priority"),
-            NumberStyles.None,
-            CultureInfo.InvariantCulture,
-            out var parsed) ? parsed : null;
-        domain.Zone.Add(new FakeDnsRecord(type, host, value, ttl, priority));
+        domain.Zone.Add(new FakeDnsRecord(type, host, value, ttl, PriorityOf(request)));
+        return Success(null);
+    }
+
+    /// <summary>
+    /// Answers the change of a record in place; a record that is not there is an error, as at the registrar.
+    /// </summary>
+    /// <param name="request">The request.</param>
+    /// <returns>The response.</returns>
+    private HttpResponseMessage UpdateRecord(RecordedRequest request)
+    {
+        var domain = ByName(request);
+        var type = RecordTypeOf(request, "dns/manage/update-");
+        if (domain is null || type is null)
+        {
+            return Refuse("The domain is not in the account");
+        }
+
+        var host = (request.Field("host") ?? string.Empty).ToLowerInvariant();
+        var held = domain.Zone.FirstOrDefault(record => Holds(record, type, host, request.Field("current-value")));
+        if (held is null)
+        {
+            return Refuse("The record does not exist");
+        }
+
+        var ttlText = request.Field("ttl");
+        var hasTtl = int.TryParse(ttlText, NumberStyles.None, CultureInfo.InvariantCulture, out var ttl);
+        var changed = held with
+        {
+            Value = request.Field("new-value") ?? held.Value,
+            Ttl = hasTtl ? ttl : held.Ttl,
+            Priority = PriorityOf(request) ?? held.Priority,
+        };
+        domain.Zone[domain.Zone.IndexOf(held)] = changed;
         return Success(null);
     }
 
@@ -740,18 +894,45 @@ internal sealed class FakeResellerClub : HttpMessageHandler
     private HttpResponseMessage DeleteRecord(RecordedRequest request)
     {
         var domain = ByName(request);
-        var word = request.Path["dns/manage/delete-".Length..].Replace(
-            "-record.json",
-            string.Empty,
-            StringComparison.Ordinal);
-        if (domain is null || !RecordTypes.TryGetValue(word, out var type))
+        var type = RecordTypeOf(request, "dns/manage/delete-");
+        if (domain is null || type is null)
         {
             return Refuse("The domain is not in the account");
         }
 
         var host = (request.Field("host") ?? string.Empty).ToLowerInvariant();
-        var removed = domain.Zone.RemoveAll(
-            record => record.Type == type && record.Host == host && record.Value == request.Field("value"));
+        var removed = domain.Zone.RemoveAll(record => Holds(record, type, host, request.Field("value")));
         return removed == 0 ? Refuse("The record does not exist") : Success(null);
+    }
+
+    /// <summary>Reads the record type a DNS call names in its path.</summary>
+    /// <param name="request">The request.</param>
+    /// <param name="prefix">The start of the path before the type's word.</param>
+    /// <returns>The type as the registrar writes it, or <see langword="null"/> for an unknown word.</returns>
+    private static string? RecordTypeOf(RecordedRequest request, string prefix)
+    {
+        var word = request.Path[prefix.Length..].Replace("-record.json", string.Empty, StringComparison.Ordinal);
+        return RecordTypes.GetValueOrDefault(word);
+    }
+
+    /// <summary>Reads the priority of a DNS call.</summary>
+    /// <param name="request">The request.</param>
+    /// <returns>The priority, or <see langword="null"/> when the call carries none.</returns>
+    private static int? PriorityOf(RecordedRequest request)
+    {
+        var text = request.Field("priority");
+        var sent = int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number);
+        return sent ? number : null;
+    }
+
+    /// <summary>Tells whether a record of the zone is the one a call names by type, host and value.</summary>
+    /// <param name="record">The record of the zone.</param>
+    /// <param name="type">The type.</param>
+    /// <param name="host">The host, in lower case.</param>
+    /// <param name="value">The value, exactly as sent; may be <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> when the record is the one named.</returns>
+    private static bool Holds(FakeDnsRecord record, string type, string host, string? value)
+    {
+        return record.Type == type && record.Host == host && record.Value == value;
     }
 }

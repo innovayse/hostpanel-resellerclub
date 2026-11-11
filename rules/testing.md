@@ -12,9 +12,9 @@ A change is finished when its tests exist and pass. Tests are written with the c
 
 | Folder | Tests | Against |
 |---|---|---|
-| `Domain/` | every rule and value type: domain names, phone numbers, contacts, refusal classification | nothing, pure |
+| `Domain/` | every rule and value type: domain names, phone numbers, contacts, DNS records, results | nothing, pure |
 | `Application/` | the registrar through its public surface, including the `RegistrarContract` checks of the SDK | a fake registrar behind a fake `IPanelTransport` |
-| `Infrastructure/` | the API client and the reply reader: addresses, signing, what a failure reveals | the same fake registrar or a stub handler |
+| `Infrastructure/` | the API client, the readers and the refusal sentences: addresses, signing, typed faults, what a failure reveals | the same fake registrar or a stub handler |
 | `Architecture/` | the layer rules as assertions | the compiled assembly |
 | root | manifest and release metadata tests | the manifest copied beside the test assembly |
 

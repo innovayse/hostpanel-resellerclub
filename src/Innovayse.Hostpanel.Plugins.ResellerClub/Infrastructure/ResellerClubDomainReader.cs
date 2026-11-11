@@ -2,6 +2,7 @@ using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Domain;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Configuration;
+using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Enums;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Exceptions;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Json;
 
@@ -21,9 +22,6 @@ internal static class ResellerClubDomainReader
     /// </summary>
     private const long MaxUnixSeconds = 253402300799L;
 
-    /// <summary>The HTTP status reported when an answer is unusable; the call itself was an ordinary success.</summary>
-    private const int AnswerStatus = 200;
-
     /// <summary>Reads one details answer.</summary>
     /// <param name="root">The answer.</param>
     /// <param name="expectedOrderId">
@@ -39,13 +37,17 @@ internal static class ResellerClubDomainReader
     {
         if (!string.Equals(root.Text(ResellerClubFields.DetailsOrderId), expectedOrderId, StringComparison.Ordinal))
         {
-            throw Unusable("the answer is about another order");
+            throw ResellerClubApiException.Unusable(
+                ResellerClubPaths.DomainDetails,
+                ResellerClubApiFault.WrongOrder);
         }
 
         var name = root.Text(ResellerClubFields.DetailsDomainName);
         if (string.IsNullOrWhiteSpace(name))
         {
-            throw Unusable("the answer holds no domain name");
+            throw ResellerClubApiException.Unusable(
+                ResellerClubPaths.DomainDetails,
+                ResellerClubApiFault.MissingDomainName);
         }
 
         var locks = root.Texts(ResellerClubFields.OrderStatus);
@@ -59,12 +61,11 @@ internal static class ResellerClubDomainReader
             ReadExpiry(root),
             root.Flag(ResellerClubFields.Recurring),
             root.Flag(ResellerClubFields.IsPrivacyProtected),
-            locks?.Any(
-                entry => string.Equals(entry, ResellerClubFields.TransferLock, StringComparison.OrdinalIgnoreCase)),
+            locks?.Any(IsTransferLock),
             ReadNameservers(root),
             string.IsNullOrWhiteSpace(customerId) ? null : customerId.Trim(),
             string.IsNullOrWhiteSpace(secret) ? null : new RegistrarEppCode(secret),
-            registrant is null ? null : ResellerClubContactMapper.FromWire(registrant));
+            registrant is null ? null : ResellerClubContactMapper.FromWire(registrant, string.Empty));
     }
 
     /// <summary>Reads the nameservers of an answer: <c>ns1</c>, <c>ns2</c> and so on, until one is missing.</summary>
@@ -87,6 +88,14 @@ internal static class ResellerClubDomainReader
         return nameservers;
     }
 
+    /// <summary>Tells whether an entry of the order states is the transfer lock.</summary>
+    /// <param name="entry">The entry.</param>
+    /// <returns><see langword="true"/> when the domain is locked against transfer.</returns>
+    private static bool IsTransferLock(string entry)
+    {
+        return string.Equals(entry, ResellerClubFields.TransferLock, StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>Reads where the order stands.</summary>
     /// <param name="text">The status text of the answer.</param>
     /// <returns>The status.</returns>
@@ -103,7 +112,9 @@ internal static class ResellerClubDomainReader
             return ResellerClubDomainStatus.Pending;
         }
 
-        throw Unusable("the order has a status this plugin does not know");
+        throw ResellerClubApiException.Unusable(
+            ResellerClubPaths.DomainDetails,
+            ResellerClubApiFault.UnknownOrderStatus);
     }
 
     /// <summary>Reads the expiry of the order.</summary>
@@ -119,17 +130,11 @@ internal static class ResellerClubDomainReader
 
         if (root.Number(ResellerClubFields.EndTime) is not { } seconds || seconds > MaxUnixSeconds)
         {
-            throw Unusable("the expiry is not a moment");
+            throw ResellerClubApiException.Unusable(
+                ResellerClubPaths.DomainDetails,
+                ResellerClubApiFault.InvalidExpiry);
         }
 
         return DateTimeOffset.FromUnixTimeSeconds(seconds);
-    }
-
-    /// <summary>Builds the failure for an answer that cannot be used.</summary>
-    /// <param name="problem">What was wrong, in words that carry no registrar text.</param>
-    /// <returns>The exception to throw.</returns>
-    private static ResellerClubApiException Unusable(string problem)
-    {
-        return new ResellerClubApiException(ResellerClubPaths.DomainDetails, AnswerStatus, problem);
     }
 }

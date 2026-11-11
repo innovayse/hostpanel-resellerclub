@@ -59,6 +59,31 @@ public sealed class ResellerClubContactsTests
         Assert.False(ResellerClubContacts.AreSame(contact, contact with { PostalCode = "11111" }));
     }
 
+    /// <summary>A private person is told to the registrar as a placeholder and read back as no organization.</summary>
+    [Fact]
+    public void Organization_ForAPrivatePerson_RoundTripsThroughThePlaceholder()
+    {
+        var person = FakeResellerClub.SampleContact();
+        var company = person with { Organization = " Example Ltd " };
+
+        Assert.Equal(ResellerClubContacts.NoCompany, ResellerClubContacts.WireCompany(person));
+        Assert.Equal("Example Ltd", ResellerClubContacts.WireCompany(company));
+        Assert.Null(ResellerClubContacts.OrganizationOf(null));
+        Assert.Null(ResellerClubContacts.OrganizationOf("  "));
+        Assert.Null(ResellerClubContacts.OrganizationOf("not applicable"));
+        Assert.Equal("Example Ltd", ResellerClubContacts.OrganizationOf(" Example Ltd "));
+    }
+
+    /// <summary>The one name field is split at its first space, and a single word is a first name only.</summary>
+    [Fact]
+    public void SplitName_SplitsAtTheFirstSpace()
+    {
+        Assert.Equal(("Ada", "Sample"), ResellerClubContacts.SplitName(" Ada Sample "));
+        Assert.Equal(("Ada", "van Sample"), ResellerClubContacts.SplitName("Ada van Sample"));
+        Assert.Equal(("Ada", string.Empty), ResellerClubContacts.SplitName("Ada"));
+        Assert.Equal((string.Empty, string.Empty), ResellerClubContacts.SplitName(" "));
+    }
+
     /// <summary>The name is written as one field.</summary>
     [Fact]
     public void FullName_JoinsTheFirstAndLastName()

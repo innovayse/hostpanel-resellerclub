@@ -47,6 +47,25 @@ public sealed class ResellerClubDnsRecordsTests
     }
 
     /// <summary>
+    /// A wanted time to live of zero and a wanted priority of none keep what the zone holds; anything else has to
+    /// match, and the priority matters for a mail record only.
+    /// </summary>
+    [Fact]
+    public void HasWantedTiming_ComparesOnlyWhatIsWanted()
+    {
+        var held = Record(RegistrarDnsRecordType.Mx, "@", "mail.example.test", 10);
+
+        Assert.True(ResellerClubDnsRecords.HasWantedTiming(held, held));
+        Assert.True(ResellerClubDnsRecords.HasWantedTiming(held, held with { Ttl = 0, Priority = null }));
+        Assert.False(ResellerClubDnsRecords.HasWantedTiming(held, held with { Ttl = 900 }));
+        Assert.False(ResellerClubDnsRecords.HasWantedTiming(held, held with { Priority = 20 }));
+        Assert.True(
+            ResellerClubDnsRecords.HasWantedTiming(
+                Record(RegistrarDnsRecordType.A, "@", "192.0.2.1", 5),
+                Record(RegistrarDnsRecordType.A, "@", "192.0.2.1", 7)));
+    }
+
+    /// <summary>
     /// Records are the same by type, host and value; a name value ignores case and a trailing dot, a text value does
     /// not.
     /// </summary>

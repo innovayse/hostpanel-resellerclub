@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Configuration;
+using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Enums;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Exceptions;
 
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Json;
@@ -22,7 +23,7 @@ internal static class ResellerClubReplyReader
         }
         catch (JsonException)
         {
-            throw new ResellerClubApiException(path, httpStatus, "the answer is not JSON");
+            throw new ResellerClubApiException(path, httpStatus, ResellerClubApiFault.NotJson);
         }
 
         using (document)

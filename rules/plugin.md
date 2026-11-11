@@ -12,13 +12,16 @@ deliberately, with a `CHANGELOG.md` entry.
 ```
 src/Innovayse.Hostpanel.Plugins.ResellerClub/
   plugin.json                  the manifest the host reads
-  Domain/                      pure rules and value types: domain names, phone numbers, contacts, DNS records, refusal reasons, results
+  Domain/                      pure rules and value types: domain names, phone numbers, contacts, DNS records, results
     Enums/                     the enums, with explicit values
   Application/                 the entry point (ResellerClubRegistrar) and the behaviour it orchestrates
     Interfaces/                ports: the calls the plugin makes to the registrar, as IResellerClubApi
-  Infrastructure/              everything that touches the outside world
+  Infrastructure/              everything that touches the outside world: the API client, the sender, the mappers and readers
+                               that turn the registrar's answers into Domain types, and the refusal sentences (vendor text is
+                               read here and nowhere else)
     Configuration/             the API address and credentials, call paths and field names
-    Dtos/                      the registrar's JSON shapes, mapped to Domain types before they leave
+    Enums/                     the enums of this layer, such as the typed faults of an unusable answer
+    Json/                      the reading of the registrar's JSON
     Exceptions/                typed registrar failures
 tests/Innovayse.Hostpanel.Plugins.ResellerClub.Tests/   mirrors src/, plus Architecture/ and Support/
 ```
@@ -41,7 +44,14 @@ creates the plugin and the plugin has to compose itself. `Architecture/LayerDepe
 - **Reach the registrar only through `IPanelTransport`.** The plugin never creates its own `HttpClient`.
 - **Never log or report an API key, an authorization code, a contact detail or a registrar response body.**
 - **Refusals, missing domains and unsupported operations are outcomes**, never exceptions. Throw only when the result is
-  unknown, so the host retries.
+  unknown, so the host retries. A failure carries a typed fault (an enum with explicit values), never a free string.
+- **A success is only what the vendor did.** Every retry is read against the vendor's own state first, and an unknown or
+  temporary answer throws. Only a clear final refusal becomes a refusal, and it is decided from a whole sentence the vendor
+  documents (the API states no error code), never from words found inside text that can echo the caller's input.
+- **Credentials never travel in a request address.** Every call is a form POST, so the reseller id and the API key are in the
+  body; an address, a log line and an exception carry neither.
+- **No outbound call except to the vendor's own hosts.** The address is the live or the test address for the connection's test
+  mode; a saved address is used only when it is an https address on those two hosts.
 - **Every operation is idempotent**, as the SDK contract states.
 - **No external product names, internal system names or real account or contact data** in code, comments, fixtures or documentation.
 

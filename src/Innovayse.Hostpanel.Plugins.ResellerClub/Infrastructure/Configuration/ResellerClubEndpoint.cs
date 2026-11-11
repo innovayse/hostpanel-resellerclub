@@ -4,10 +4,9 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Configuration;
 
 /// <summary>
 /// Where the ResellerClub API answers and the credentials every call is signed with. The reseller id and the API key
-/// travel
-/// in the form body of every call, never in an address, so neither is written to a proxy or an access log. Neither
-/// appears in
-/// <see cref="ToString"/>.
+/// travel in the form body of every call, never in an address, so neither is written to a proxy or an access log.
+/// Neither appears in <see cref="ToString"/>. The API key only ever reaches ResellerClub's own two hosts: an address
+/// the admin saved is used only when it is an https address on one of them.
 /// </summary>
 internal sealed class ResellerClubEndpoint
 {
@@ -22,6 +21,9 @@ internal sealed class ResellerClubEndpoint
     /// segment.
     /// </summary>
     private const char PathSeparator = '/';
+
+    /// <summary>The hosts of ResellerClub's own API, the only ones a call may be sent to.</summary>
+    private static readonly string[] VendorHosts = [new Uri(LiveAddress).Host, new Uri(TestAddress).Host];
 
     /// <summary>The reseller's id.</summary>
     private readonly string _userId;
@@ -48,7 +50,8 @@ internal sealed class ResellerClubEndpoint
     /// The saved account: the reseller id, the API key, an optional address and the test switch.
     /// </param>
     /// <returns>
-    /// The endpoint, or <see langword="null"/> when the id or the key is missing or the saved address cannot be used.
+    /// The endpoint, or <see langword="null"/> when the id or the key is missing or the saved address is not an https
+    /// address on a ResellerClub host.
     /// </returns>
     public static ResellerClubEndpoint? TryCreate(RegistrarConnection connection)
     {
@@ -65,13 +68,12 @@ internal sealed class ResellerClubEndpoint
             address += PathSeparator;
         }
 
-        var usable = Uri.TryCreate(address, UriKind.Absolute, out var baseAddress)
-            && (baseAddress.Scheme == Uri.UriSchemeHttps || baseAddress.Scheme == Uri.UriSchemeHttp)
-            && baseAddress.UserInfo.Length == 0
-            && baseAddress.Query.Length == 0;
-        return usable && baseAddress is not null
-            ? new ResellerClubEndpoint(baseAddress, connection.AccountName.Trim(), connection.ApiKey.Trim())
-            : null;
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var baseAddress) || !IsVendorAddress(baseAddress))
+        {
+            return null;
+        }
+
+        return new ResellerClubEndpoint(baseAddress, connection.AccountName.Trim(), connection.ApiKey.Trim());
     }
 
     /// <summary>Builds the address of a call.</summary>
@@ -103,5 +105,21 @@ internal sealed class ResellerClubEndpoint
     public override string ToString()
     {
         return $"ResellerClubEndpoint {{ BaseAddress = {BaseAddress}, UserId = ***, ApiKey = *** }}";
+    }
+
+    /// <summary>
+    /// Tells whether an address is one the API key may be sent to: https, on the default port, on one of the vendor's
+    /// hosts exactly, with no credentials, query or fragment in it.
+    /// </summary>
+    /// <param name="address">The absolute address.</param>
+    /// <returns><see langword="true"/> when the address is a ResellerClub API address.</returns>
+    private static bool IsVendorAddress(Uri address)
+    {
+        return address.Scheme == Uri.UriSchemeHttps
+            && address.IsDefaultPort
+            && VendorHosts.Contains(address.Host, StringComparer.OrdinalIgnoreCase)
+            && address.UserInfo.Length == 0
+            && address.Query.Length == 0
+            && address.Fragment.Length == 0;
     }
 }

@@ -21,6 +21,9 @@ internal static class ResellerClubPaths
     /// <summary>Starts an incoming transfer.</summary>
     public const string DomainTransfer = "domains/transfer.json";
 
+    /// <summary>Cancels an incoming transfer that awaits approval.</summary>
+    public const string DomainCancelTransfer = "domains/cancel-transfer.json";
+
     /// <summary>Renews a domain.</summary>
     public const string DomainRenew = "domains/renew.json";
 
@@ -54,11 +57,26 @@ internal static class ResellerClubPaths
     /// <summary>Stores a contact.</summary>
     public const string ContactAdd = "contacts/add.json";
 
+    /// <summary>Searches the contacts of one customer.</summary>
+    public const string ContactSearch = "contacts/search.json";
+
+    /// <summary>Reads the details of the reseller account, among them its currencies.</summary>
+    public const string ResellerDetails = "resellers/details.json";
+
+    /// <summary>Reads the details of every product, among them the top level domains each one covers.</summary>
+    public const string ProductDetails = "products/details.json";
+
+    /// <summary>Reads what the registrar charges the reseller for every product.</summary>
+    public const string ResellerCostPrice = "products/reseller-cost-price.json";
+
     /// <summary>Searches the records of one type in a DNS zone.</summary>
     public const string DnsSearchRecords = "dns/manage/search-records.json";
 
     /// <summary>The path of adding a DNS record; <c>{0}</c> is the record type's path word.</summary>
     public const string DnsAddRecordFormat = "dns/manage/add-{0}-record.json";
+
+    /// <summary>The path of changing a DNS record; <c>{0}</c> is the record type's path word.</summary>
+    public const string DnsUpdateRecordFormat = "dns/manage/update-{0}-record.json";
 
     /// <summary>The path of removing a DNS record; <c>{0}</c> is the record type's path word.</summary>
     public const string DnsDeleteRecordFormat = "dns/manage/delete-{0}-record.json";

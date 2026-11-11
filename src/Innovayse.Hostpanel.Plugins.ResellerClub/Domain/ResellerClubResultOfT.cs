@@ -83,6 +83,6 @@ public sealed class ResellerClubResult<T> : ResellerClubAnswer
             return Refused(reason);
         }
 
-        throw new InvalidOperationException("An answer that succeeded is not a failure.");
+        throw new InvalidOperationException(NoFailure);
     }
 }

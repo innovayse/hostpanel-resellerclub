@@ -1,5 +1,3 @@
-using Hostpanel.Sdk.Plugins.Enums;
-
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure;
 
 /// <summary>One call to send to ResellerClub.</summary>
@@ -8,11 +6,23 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure;
 /// The fields of the call, without the credentials; they go in the form body, so no personal data or code ever sits in
 /// an address.
 /// </param>
-/// <param name="Refusable">
-/// The reasons this call can answer when ResellerClub refuses it. A refusal sentence that fits none of them is not a
-/// refusal the plugin understands, so it surfaces as an exception.
-/// </param>
-internal sealed record ResellerClubCall(
-    string Path,
-    IReadOnlyList<KeyValuePair<string, string>> Fields,
-    IReadOnlyList<RegistrarRefusalReason> Refusable);
+internal sealed record ResellerClubCall(string Path, IReadOnlyList<KeyValuePair<string, string>> Fields)
+{
+    /// <summary>Builds a call from a path and its fields.</summary>
+    /// <param name="path">The path of the call.</param>
+    /// <param name="fields">The fields of the call.</param>
+    /// <returns>The call.</returns>
+    public static ResellerClubCall To(string path, params KeyValuePair<string, string>[] fields)
+    {
+        return new ResellerClubCall(path, fields);
+    }
+
+    /// <summary>Builds one field of a call.</summary>
+    /// <param name="name">The field name.</param>
+    /// <param name="value">The field value in clear text.</param>
+    /// <returns>The field.</returns>
+    public static KeyValuePair<string, string> Field(string name, string value)
+    {
+        return new KeyValuePair<string, string>(name, value);
+    }
+}

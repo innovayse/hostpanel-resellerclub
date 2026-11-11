@@ -8,8 +8,8 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Tests;
 /// What a release must carry so the marketplace can show it completely: the optional manifest members that state the
 /// host range, the permissions, the licence and the documentation and support links, and a <c>CHANGELOG.md</c> section
 /// for the version, because the changelog ships inside the signed package and the marketplace takes the release notes
-/// of the uploaded version from it. The marketplace refuses a version without notes, so these tests fail first, in
-/// this repository, instead of at publish time.
+/// of the uploaded version from it. The marketplace refuses a version without notes, so these tests fail first, in this
+/// repository, instead of at publish time.
 /// </summary>
 public sealed class ReleaseMetadataTests
 {
@@ -20,8 +20,7 @@ public sealed class ReleaseMetadataTests
     private const int MaxNotesLength = 10000;
 
     /// <summary>The permission names a manifest may declare.</summary>
-    private static readonly string[] KnownPermissions =
-    [
+    private static readonly string[] KnownPermissions = [
         "process",
         "rawSockets",
         "reflectionEmit",
@@ -48,9 +47,12 @@ public sealed class ReleaseMetadataTests
     /// <returns>The text, or <see langword="null"/> when the member is missing or is not text.</returns>
     private static string? Text(JsonDocument manifest, string name)
     {
-        return manifest.RootElement.TryGetProperty(name, out var member) && member.ValueKind == JsonValueKind.String
-            ? member.GetString()
-            : null;
+        if (manifest.RootElement.TryGetProperty(name, out var member) && member.ValueKind == JsonValueKind.String)
+        {
+            return member.GetString();
+        }
+
+        return null;
     }
 
     /// <summary>The manifest names a licence that agrees with the LICENSE file of the repository.</summary>

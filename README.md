@@ -9,7 +9,7 @@ sell and manage domains through one ResellerClub reseller account. It is an exte
 references only the published `Hostpanel.Sdk` package.
 
 - Plugin id: `resellerclub`, type `Registrar`, manifest version 2, capability `registrarOperations`.
-- SDK: `Hostpanel.Sdk` **3.6.0** (the first release with the registrar contract), pinned in `Directory.Packages.props`.
+- SDK: `Hostpanel.Sdk` **3.7.0** (3.6.0 was the first release with the registrar contract; 3.7.0 adds `PluginHttp` and `SecretMask`), pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
@@ -102,12 +102,13 @@ handles both possibilities and does not claim to know which one the vendor does:
   balance that is too low, a wrong authorization code and a top level domain the registrar does not sell: until the sandbox
   confirms their wording, the host retries instead of being told a reason the plugin guessed. The host retries, which is safe
   because every operation is idempotent.
-- **Size.** Only the headers are awaited first. An answer that declares more than 16 MiB (`ResellerClubBodyReader.MaxBytes`,
+- **Size.** Only the headers are awaited first. An answer that declares more than 16 MiB (`ResellerClubSender.MaxBodyBytes`,
   far above the cost price list) is refused before its body is read, and a body of unknown length is cut off when the bytes
   that arrive pass the limit: `TooLarge`.
-- **Address.** The address the answer finally came from (after any redirect) is judged by the same rule as a saved address
-  (https, default port, one of the two vendor hosts exactly) before the body is read; otherwise `ForeignHost`.
-- **Time.** A call has 60 seconds from the request to the last byte of the answer, measured on a `TimeProvider` (the public
+- **Address.** The address the answer finally came from (after any redirect) must have the scheme, host and port of the
+  saved address, which is checked as an https address on one of the two vendor hosts exactly, before the body is read;
+  otherwise `ForeignHost`.
+- **Time.** The headers of an answer have 60 seconds and so has its body, measured on a `TimeProvider` (the public
   constructor uses the system clock, an internal one takes the clock so the tests drive it): `Timeout`. A cancellation the
   caller asked for stays a cancellation. A failed or broken connection (`HttpRequestException`, `IOException`) is
   `Transport`, without the original exception, whose text can hold an address.

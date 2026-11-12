@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Text;
 using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Http;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Domain;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Enums;
@@ -14,11 +16,19 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure;
 /// Sends one call to ResellerClub over the client the host's transport provides and decides what the answer means: the
 /// reply, a refusal the plugin recognises, or a failure it cannot interpret. Every call is a form POST, so the
 /// credentials never sit in an address. A call has a deadline that runs on the injected clock, the answer must come
-/// from a ResellerClub address and is read within a byte limit. It logs the path and the HTTP status and nothing the
+/// from the ResellerClub address the call was built for and is read within a byte limit, all through
+/// <see cref="PluginHttp"/>. It logs the path and the HTTP status and nothing the
 /// registrar said.
 /// </summary>
 internal sealed class ResellerClubSender
 {
+    /// <summary>
+    /// The most bytes of one answer the plugin reads: 16 MiB. The longest answer the plugin asks for is the cost price
+    /// list of every product, which is a few megabytes at most, so the limit leaves ample room and still stops a
+    /// runaway body.
+    /// </summary>
+    public const int MaxBodyBytes = 16 * 1024 * 1024;
+
     /// <summary>The media type the plugin asks ResellerClub to answer in.</summary>
     private const string JsonMediaType = "application/json";
 
@@ -29,8 +39,8 @@ internal sealed class ResellerClubSender
     private const int ServerErrorFloor = 500;
 
     /// <summary>
-    /// How long one call may take, from the request to the last byte of the answer: 60 seconds. The cost price list is
-    /// the longest answer and is well within it.
+    /// How long the headers of an answer may take, and then its body: 60 seconds each. The cost price list is the
+    /// longest answer and is well within it.
     /// </summary>
     private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(60);
 
@@ -43,8 +53,8 @@ internal sealed class ResellerClubSender
     /// <summary>Structured logger; it never receives a credential, a name or a registrar sentence.</summary>
     private readonly ILogger _logger;
 
-    /// <summary>The clock the deadline of every call runs on.</summary>
-    private readonly TimeProvider _time;
+    /// <summary>Sends the request and reads the answer within a deadline and a size limit.</summary>
+    private readonly PluginHttp _plugin;
 
     /// <summary>Initializes the sender.</summary>
     /// <param name="http">The client created by the host's transport for this operation.</param>
@@ -56,7 +66,7 @@ internal sealed class ResellerClubSender
         _http = http;
         _endpoint = endpoint;
         _logger = logger;
-        _time = time;
+        _plugin = new PluginHttp(time);
     }
 
     /// <summary>Sends one call and reads its answer.</summary>
@@ -72,71 +82,77 @@ internal sealed class ResellerClubSender
     /// </exception>
     public async Task<ResellerClubResult<ResellerClubReply>> SendAsync(ResellerClubCall call, CancellationToken ct)
     {
-        using var deadline = new CancellationTokenSource(CallTimeout, _time);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
+        var status = ResellerClubApiException.NoHttpStatus;
         try
         {
-            return await ExchangeAsync(call, linked.Token);
+            using var message = new HttpRequestMessage(HttpMethod.Post, _endpoint.AddressOf(call.Path));
+            message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(JsonMediaType));
+            message.Content = new FormUrlEncodedContent(_endpoint.Sign(call.Fields));
+
+            // Only the headers are awaited here, so the address and the length are judged before any body is read.
+            using var response = await _plugin.SendAsync(_http, message, CallTimeout, ct);
+            status = (int)response.StatusCode;
+            PluginHttp.EnsureFinalHost(response, _endpoint.BaseAddress);
+
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            {
+                _logger.LogWarning("ResellerClub {Path} was not allowed (HTTP {Status}).", call.Path, status);
+                return ResellerClubResult<ResellerClubReply>.Refused(RegistrarRefusalReason.AccessDenied);
+            }
+
+            if (response.StatusCode == HttpStatusCode.TooManyRequests)
+            {
+                throw new ResellerClubApiException(call.Path, status, ResellerClubApiFault.RateLimited);
+            }
+
+            var bytes = await _plugin.ReadBoundedAsync(response, MaxBodyBytes, CallTimeout, ct);
+            return Interpret(call, Encoding.UTF8.GetString(bytes), response);
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        catch (PluginHttpException failure)
         {
-            _logger.LogWarning("ResellerClub {Path} did not answer in time.", call.Path);
-            throw ResellerClubApiException.NoAnswer(call.Path, ResellerClubApiFault.Timeout);
-        }
-        catch (HttpRequestException)
-        {
-            throw Unreachable(call);
-        }
-        catch (IOException)
-        {
-            throw Unreachable(call);
+            throw Failed(failure, call, status);
         }
     }
 
     /// <summary>
-    /// Builds the failure for a connection that failed. The failure of the connection is not carried along, because its
-    /// text can hold an address.
+    /// Maps the failure of the HTTP helper to the plugin's own fault. The failure of the connection is not carried
+    /// along, because its text can hold an address.
     /// </summary>
+    /// <param name="failure">The failure of the helper.</param>
     /// <param name="call">The call that failed.</param>
+    /// <param name="status">
+    /// The HTTP status of the answer, or <see cref="ResellerClubApiException.NoHttpStatus"/>.
+    /// </param>
     /// <returns>The exception to throw.</returns>
-    private ResellerClubApiException Unreachable(ResellerClubCall call)
+    private ResellerClubApiException Failed(PluginHttpException failure, ResellerClubCall call, int status)
     {
-        _logger.LogWarning("ResellerClub {Path} could not be reached.", call.Path);
-        return ResellerClubApiException.NoAnswer(call.Path, ResellerClubApiFault.Transport);
+        switch (failure.Fault)
+        {
+            case PluginHttpFault.UnexpectedHost:
+                return new ResellerClubApiException(call.Path, status, ResellerClubApiFault.ForeignHost);
+            case PluginHttpFault.TooLarge:
+                return new ResellerClubApiException(call.Path, status, ResellerClubApiFault.TooLarge);
+            case PluginHttpFault.TimedOut:
+                _logger.LogWarning("ResellerClub {Path} did not answer in time.", call.Path);
+                return ResellerClubApiException.NoAnswer(call.Path, ResellerClubApiFault.Timeout);
+            default:
+                _logger.LogWarning("ResellerClub {Path} could not be reached.", call.Path);
+                return ResellerClubApiException.NoAnswer(call.Path, ResellerClubApiFault.Transport);
+        }
     }
 
-    /// <summary>Sends the request and turns the answer into a reply, a refusal or a fault.</summary>
+    /// <summary>Turns the body of an answer into a reply, a refusal or a fault.</summary>
     /// <param name="call">The call.</param>
-    /// <param name="ct">Cancellation token that also carries the deadline.</param>
+    /// <param name="body">The body of the answer.</param>
+    /// <param name="response">The answer, of which only the status is used.</param>
     /// <returns>The reply, or a refusal.</returns>
     /// <exception cref="ResellerClubApiException">The answer cannot be used.</exception>
-    private async Task<ResellerClubResult<ResellerClubReply>> ExchangeAsync(ResellerClubCall call, CancellationToken ct)
+    private ResellerClubResult<ResellerClubReply> Interpret(
+        ResellerClubCall call,
+        string body,
+        HttpResponseMessage response)
     {
-        using var message = new HttpRequestMessage(HttpMethod.Post, _endpoint.AddressOf(call.Path));
-        message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(JsonMediaType));
-        message.Content = new FormUrlEncodedContent(_endpoint.Sign(call.Fields));
-
-        // Only the headers are awaited here, so the address and the length are judged before any body is read.
-        using var response = await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, ct);
         var status = (int)response.StatusCode;
-        if (response.RequestMessage?.RequestUri is not { } answeredFrom
-            || !ResellerClubEndpoint.IsVendorAddress(answeredFrom))
-        {
-            throw new ResellerClubApiException(call.Path, status, ResellerClubApiFault.ForeignHost);
-        }
-
-        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-        {
-            _logger.LogWarning("ResellerClub {Path} was not allowed (HTTP {Status}).", call.Path, status);
-            return ResellerClubResult<ResellerClubReply>.Refused(RegistrarRefusalReason.AccessDenied);
-        }
-
-        if (response.StatusCode == HttpStatusCode.TooManyRequests)
-        {
-            throw new ResellerClubApiException(call.Path, status, ResellerClubApiFault.RateLimited);
-        }
-
-        var body = await ResellerClubBodyReader.ReadAsync(call.Path, status, response.Content, ct);
         if (status >= ServerErrorFloor)
         {
             return RefuseServerError(call, body, status);

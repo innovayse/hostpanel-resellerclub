@@ -2,6 +2,15 @@
 
 All notable changes to this plugin are documented in this file.
 
+## [1.0.1]
+
+### Changed
+
+- Adopts `Hostpanel.Sdk` 3.7.0, pinned to `[3.7.0]`.
+- The mask of the phone number and of the authorization code is `SecretMask.Text` of the SDK, and the two private constants are gone.
+- The sender works through `PluginHttp`: the send with a deadline, the bounded read of the body and the check of the final address are the SDK's, and `ResellerClubBodyReader` and the hand-written deadline, fault wrapping and host check are deleted. A refused or dropped connection, a TLS error and a deadline arrive as a `PluginHttpException`, which is mapped to the plugin's own typed fault in one place. The 60 second deadline now applies to the headers and again to the body. The final address must have the scheme, host and port of the saved address.
+- The tests check with `PluginHttpContract` that the client of the transport does not follow a redirect, and the test of the deleted bounded read is removed.
+
 ## [1.0.0]
 
 ### Added

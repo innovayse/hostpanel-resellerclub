@@ -1,4 +1,5 @@
 using System.Text;
+using Hostpanel.Sdk.Plugins.Diagnostics;
 
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Domain;
 
@@ -29,9 +30,6 @@ public sealed record ResellerClubPhone
     /// The number of parts a number in registry form has: the country code and the subscriber number.
     /// </summary>
     private const int PartCount = 2;
-
-    /// <summary>The text printed in place of the subscriber number.</summary>
-    private const string Mask = "***";
 
     /// <summary>Initializes the phone number.</summary>
     /// <param name="countryCode">The country calling code, digits only, without the plus sign.</param>
@@ -112,7 +110,7 @@ public sealed record ResellerClubPhone
     private bool PrintMembers(StringBuilder builder)
     {
         builder.Append("CountryCode = ").Append(CountryCode);
-        builder.Append(", Number = ").Append(Mask);
+        builder.Append(", Number = ").Append(SecretMask.Text);
         return true;
     }
 }

@@ -109,8 +109,8 @@ internal sealed class ResellerClubEndpoint
 
     /// <summary>
     /// Tells whether an address is one the API key may be sent to: https, on the default port, on one of the vendor's
-    /// hosts exactly, with no credentials, query or fragment in it. It judges a saved address when the endpoint is
-    /// built and the address an answer finally came from, so a redirect cannot lead the plugin to read another host.
+    /// hosts exactly, with no credentials, query or fragment in it. It judges a saved address when the
+    /// endpoint is built.
     /// </summary>
     /// <param name="address">The absolute address.</param>
     /// <returns><see langword="true"/> when the address is a ResellerClub API address.</returns>

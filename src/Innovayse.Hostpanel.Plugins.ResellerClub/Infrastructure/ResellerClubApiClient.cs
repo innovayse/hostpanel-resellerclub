@@ -1,6 +1,3 @@
-        var takenThroughUs = Is(availability, ResellerClubFields.TakenThroughUs);
-        var takenThroughOthers = Is(availability, ResellerClubFields.TakenThroughOthers);
-        if (takenThroughUs || takenThroughOthers)
 using System.Globalization;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Registrar;

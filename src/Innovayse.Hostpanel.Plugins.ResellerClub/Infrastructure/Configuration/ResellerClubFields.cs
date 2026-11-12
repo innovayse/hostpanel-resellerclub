@@ -2,8 +2,10 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Configuration;
 
 /// <summary>
 /// The names of the request fields the plugin sends and of the answer members it reads, and the fixed words
-/// ResellerClub uses as their values. They are the one place the wire vocabulary is written down; every name is an
-/// assumption to confirm in the sandbox (see the README).
+/// ResellerClub uses as their values. They are the one place the wire vocabulary is written down. The request fields
+/// follow the knowledge base answers the README cites for each call. The answer members are what the plugin's author
+/// understands the API to return: the README section "Assumptions to verify in the sandbox" lists them by call and
+/// says which are documented and which are not, and a name the sandbox shows differently is corrected here only.
 /// </summary>
 internal static class ResellerClubFields
 {
@@ -214,6 +216,18 @@ internal static class ResellerClubFields
 
     /// <summary>The <see cref="CurrentStatus"/> value of an order that is not finished.</summary>
     public const string StatusInactive = "InActive";
+
+    /// <summary>The <see cref="CurrentStatus"/> value of an order the registrar suspended.</summary>
+    public const string StatusSuspended = "Suspended";
+
+    /// <summary>The <see cref="CurrentStatus"/> value of a deleted domain that can still be restored.</summary>
+    public const string StatusPendingDeleteRestorable = "Pending Delete Restorable";
+
+    /// <summary>The <see cref="CurrentStatus"/> value of a deleted order.</summary>
+    public const string StatusDeleted = "Deleted";
+
+    /// <summary>The <see cref="CurrentStatus"/> value of an archived order.</summary>
+    public const string StatusArchived = "Archived";
 
     /// <summary>The member of a details answer that holds the expiry, as seconds since the Unix epoch.</summary>
     public const string EndTime = "endtime";

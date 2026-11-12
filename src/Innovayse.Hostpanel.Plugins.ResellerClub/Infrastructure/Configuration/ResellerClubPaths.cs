@@ -1,8 +1,9 @@
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Configuration;
 
 /// <summary>
-/// The paths of the ResellerClub HTTP API calls the plugin makes, relative to the API address. Every path is an
-/// assumption to confirm in the sandbox (see the README).
+/// The paths of the ResellerClub HTTP API calls the plugin makes, relative to the API address. The README section
+/// "Assumptions to verify in the sandbox" says which paths the knowledge base documents, and that every call, reads
+/// included, is sent as a form POST, which the documentation does not promise for reads.
 /// </summary>
 internal static class ResellerClubPaths
 {

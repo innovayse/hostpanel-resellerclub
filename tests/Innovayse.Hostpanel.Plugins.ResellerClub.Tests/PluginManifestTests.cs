@@ -15,11 +15,12 @@ public sealed class PluginManifestTests
     private static readonly string[] SettingKeys = ["account_name", "api_key", "api_url", "test_mode"];
 
     /// <summary>
-    /// Reads the manifest the way the SDK types describe it: camelCase names, enum names in any case.
+    /// Reads the manifest with plain options, so only what the SDK types declare themselves is needed to read it: the
+    /// member names come from the SDK, and enum values are read by name.
     /// </summary>
-    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
+    private static readonly JsonSerializerOptions Options = new()
     {
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+        Converters = { new JsonStringEnumConverter() },
     };
 
     /// <summary>Loads the manifest copied next to the test assembly.</summary>
@@ -157,7 +158,7 @@ public sealed class PluginManifestTests
         Assert.Equal("assets/icon.png", icon);
         Assert.Matches("^#[0-9a-fA-F]{6}$", manifest.RootElement.GetProperty("color").GetString() ?? string.Empty);
 
-        var path = Path.Combine(AppContext.BaseDirectory, icon ?? string.Empty);
+        var path = RepositoryFiles.ShippedPath(icon ?? string.Empty);
         Assert.True(File.Exists(path), "The icon named by plugin.json must ship beside the manifest.");
 
         var bytes = File.ReadAllBytes(path);

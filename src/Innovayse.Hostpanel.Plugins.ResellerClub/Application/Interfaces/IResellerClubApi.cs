@@ -92,9 +92,18 @@ public interface IResellerClubApi
     /// The expiry the registrar holds now; the registrar refuses the renewal when it differs, so a renewal cannot be
     /// applied twice.
     /// </param>
+    /// <param name="autoRenew">
+    /// The automatic renewal setting the order has now. The registrar requires the field, and sending the order's own
+    /// value keeps a renewal from changing that setting.
+    /// </param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Accepted, or the reason the registrar refused.</returns>
-    Task<ResellerClubResult> RenewAsync(string orderId, int years, DateTimeOffset expiresAt, CancellationToken ct);
+    Task<ResellerClubResult> RenewAsync(
+        string orderId,
+        int years,
+        DateTimeOffset expiresAt,
+        bool autoRenew,
+        CancellationToken ct);
 
     /// <summary>Replaces the nameservers of a domain.</summary>
     /// <param name="orderId">The registrar's order id.</param>

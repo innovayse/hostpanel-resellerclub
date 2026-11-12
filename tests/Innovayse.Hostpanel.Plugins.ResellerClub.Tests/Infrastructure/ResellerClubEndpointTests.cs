@@ -57,6 +57,27 @@ public sealed class ResellerClubEndpointTests
         Assert.Null(ResellerClubEndpoint.TryCreate(RegistrarHarness.Connection(apiUrl: address)));
     }
 
+    /// <summary>
+    /// The rule that judges a saved address also judges the address an answer came from: only an https address on one
+    /// of the vendor's hosts, on the default port and without credentials, query or fragment passes.
+    /// </summary>
+    /// <param name="address">The address.</param>
+    /// <param name="expected">Whether the address is a vendor address.</param>
+    [Theory]
+    [InlineData("https://httpapi.com/api/domains/search.json", true)]
+    [InlineData("https://test.httpapi.com/api/domains/search.json", true)]
+    [InlineData("https://HTTPAPI.com/api/domains/search.json", true)]
+    [InlineData("https://domaincheck.httpapi.com/api/domains/available.json", false)]
+    [InlineData("http://httpapi.com/api/domains/search.json", false)]
+    [InlineData("https://httpapi.com:8443/api/domains/search.json", false)]
+    [InlineData("https://httpapi.com/api/domains/search.json?key=1", false)]
+    [InlineData("https://user@httpapi.com/api/domains/search.json", false)]
+    [InlineData("https://attacker.example.test/api/domains/search.json", false)]
+    public void IsVendorAddress_JudgesAnAddress(string address, bool expected)
+    {
+        Assert.Equal(expected, ResellerClubEndpoint.IsVendorAddress(new Uri(address)));
+    }
+
     /// <summary>An account without its id or its key has no endpoint.</summary>
     [Fact]
     public void TryCreate_NeedsTheIdAndTheKey()

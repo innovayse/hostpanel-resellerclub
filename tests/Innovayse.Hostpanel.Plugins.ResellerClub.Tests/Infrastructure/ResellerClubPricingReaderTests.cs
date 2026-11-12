@@ -81,6 +81,39 @@ public sealed class ResellerClubPricingReaderTests
         Assert.Equal(ResellerClubApiFault.InvalidPrice, failure.Fault);
     }
 
+    /// <summary>
+    /// A product that has domain prices but lists no top level domains, or an empty list, cannot be priced without a
+    /// guess, so it throws a fault of that kind.
+    /// </summary>
+    /// <param name="products">The product details answer.</param>
+    [Theory]
+    [InlineData("""{"domcno":{"name":"Domains"}}""")]
+    [InlineData("""{"domcno":{"tldlist":[]}}""")]
+    [InlineData("""{"domcno":{"tldlist":"com"}}""")]
+    public void Read_ForAPricedProductWithoutTopLevelDomains_ThrowsAMissingTldListFault(string products)
+    {
+        const string costs = """{"domcno":{"addnewdomain":{"1":"9"}}}""";
+
+        var failure = Assert.Throws<ResellerClubApiException>(
+            () => ResellerClubPricingReader.Read("USD", Answer(products), Answer(costs)));
+
+        Assert.Equal(ResellerClubApiFault.MissingTldList, failure.Fault);
+    }
+
+    /// <summary>A price list in which no top level domain is priced is not an empty catalogue, it throws.</summary>
+    /// <param name="costs">The cost price answer.</param>
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"hosting":{"plans":1}}""")]
+    [InlineData("""{"other":{"addnewdomain":{"1":"9"}}}""")]
+    public void Read_WhenNothingIsPriced_ThrowsAnEmptyPriceListFault(string costs)
+    {
+        var failure = Assert.Throws<ResellerClubApiException>(
+            () => ResellerClubPricingReader.Read("USD", Answer(Products), Answer(costs)));
+
+        Assert.Equal(ResellerClubApiFault.EmptyPriceList, failure.Fault);
+    }
+
     /// <summary>A top level domain that two products claim cannot be priced without a guess, so it throws.</summary>
     [Fact]
     public void Read_ForATopLevelDomainOfTwoProducts_ThrowsADuplicateTldFault()

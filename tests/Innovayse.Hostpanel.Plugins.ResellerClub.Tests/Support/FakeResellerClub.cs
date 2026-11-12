@@ -11,7 +11,8 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Support;
 /// The fake of the ResellerClub API: an <see cref="HttpMessageHandler"/> that keeps the state of a few domains,
 /// customers and contacts and answers the calls the plugin makes the way this plugin assumes ResellerClub does (see the
 /// README). It records every request, charges a balance, and refuses what the real API would refuse, so a test can
-/// prove that the plugin asks before it acts and never repeats a purchase.
+/// prove that the plugin asks before it acts and never repeats a purchase. A refusal is HTTP 500 with the status
+/// <c>ERROR</c> and a sentence, as the access and authentication page of the knowledge base describes.
 /// </summary>
 internal sealed class FakeResellerClub : HttpMessageHandler
 {
@@ -91,6 +92,12 @@ internal sealed class FakeResellerClub : HttpMessageHandler
     /// fake answer.
     /// </summary>
     public Func<RecordedRequest, HttpResponseMessage?>? Interceptor { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value that tells whether a cancelled transfer disappears from the account. ResellerClub does not
+    /// document that, so the fake does both: by default the order stays and is listed as deleted.
+    /// </summary>
+    public bool CancelRemovesOrder { get; set; }
 
     /// <summary>Gets how many registrations the fake carried out.</summary>
     public int RegisterCalls { get; private set; }
@@ -205,20 +212,12 @@ internal sealed class FakeResellerClub : HttpMessageHandler
         var recorded = new RecordedRequest(request.Method, address, path, fields);
         Requests.Add(recorded);
 
-        if (Interceptor?.Invoke(recorded) is { } injected)
-        {
-            return injected;
-        }
-
-        if (recorded.Field("auth-userid") != UserId || recorded.Field("api-key") != ApiKey)
-        {
-            return Reply(HttpStatusCode.Unauthorized, Failure("Authentication failed"));
-        }
-
-        return Handle(recorded);
+        var response = Interceptor?.Invoke(recorded) ?? Respond(recorded);
+        response.RequestMessage ??= request;
+        return response;
     }
 
-    /// <summary>Builds a failed answer: HTTP 200 with the error status and a sentence.</summary>
+    /// <summary>Builds the body of a failed answer: the error status and a sentence.</summary>
     /// <param name="sentence">The sentence.</param>
     /// <returns>The JSON text.</returns>
     public static string Failure(string sentence)
@@ -234,6 +233,19 @@ internal sealed class FakeResellerClub : HttpMessageHandler
     public static HttpResponseMessage Reply(HttpStatusCode status, string json)
     {
         return new HttpResponseMessage(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+    }
+
+    /// <summary>Checks the credentials of a request and answers it.</summary>
+    /// <param name="request">The recorded request.</param>
+    /// <returns>The answer.</returns>
+    private HttpResponseMessage Respond(RecordedRequest request)
+    {
+        if (request.Field("auth-userid") != UserId || request.Field("api-key") != ApiKey)
+        {
+            return Reply(HttpStatusCode.Unauthorized, Failure("Authentication failed"));
+        }
+
+        return Handle(request);
     }
 
     /// <summary>Routes a request to the call it asks for.</summary>
@@ -285,7 +297,7 @@ internal sealed class FakeResellerClub : HttpMessageHandler
             "products/details.json" => ProductDetails(),
             "products/reseller-cost-price.json" => CostPrices(),
             "dns/manage/search-records.json" => SearchRecords(request),
-            _ => Reply(HttpStatusCode.OK, Failure("No such call")),
+            _ => Refuse("No such call"),
         };
     }
 
@@ -297,12 +309,12 @@ internal sealed class FakeResellerClub : HttpMessageHandler
         return Reply(HttpStatusCode.OK, JsonSerializer.Serialize(payload));
     }
 
-    /// <summary>Answers a failed call.</summary>
+    /// <summary>Answers a failed call: HTTP 500 with the error status and the sentence.</summary>
     /// <param name="sentence">The sentence.</param>
     /// <returns>The response.</returns>
     private static HttpResponseMessage Refuse(string sentence)
     {
-        return Reply(HttpStatusCode.OK, Failure(sentence));
+        return Reply(HttpStatusCode.InternalServerError, Failure(sentence));
     }
 
     /// <summary>Answers the success of a purchase or a change.</summary>
@@ -431,7 +443,7 @@ internal sealed class FakeResellerClub : HttpMessageHandler
             {
                 ["entity.description"] = domain.Name,
                 ["orders.orderid"] = domain.OrderId,
-                ["entity.currentstatus"] = domain.Active ? "Active" : "InActive",
+                ["entity.currentstatus"] = domain.Status,
             })
             .ToList();
         return Rows(request, rows);
@@ -478,7 +490,7 @@ internal sealed class FakeResellerClub : HttpMessageHandler
         {
             ["orderid"] = domain.OrderId,
             ["domainname"] = domain.Name,
-            ["currentstatus"] = domain.Active ? "Active" : "InActive",
+            ["currentstatus"] = domain.Status,
             ["recurring"] = domain.Recurring ? "true" : "false",
             ["isprivacyprotected"] = domain.Privacy ? "true" : "false",
             ["orderstatus"] = domain.Locked ? new[] { "transferlock" } : Array.Empty<string>(),
@@ -639,7 +651,7 @@ internal sealed class FakeResellerClub : HttpMessageHandler
         TransferCalls++;
         var domain = new FakeDomain(NextId(), name, null)
         {
-            Active = false,
+            Status = FakeDomain.InactiveStatus,
             CustomerId = request.Field("customer-id") ?? string.Empty,
             ContactId = request.Field("reg-contact-id") ?? string.Empty,
         };
@@ -648,8 +660,8 @@ internal sealed class FakeResellerClub : HttpMessageHandler
     }
 
     /// <summary>
-    /// Answers a renewal: the expiry the caller names has to be the registrar's own, the balance is charged and the
-    /// expiry moves.
+    /// Answers a renewal: the automatic renewal setting is required, the expiry the caller names has to be the
+    /// registrar's own, the balance is charged and the expiry moves.
     /// </summary>
     /// <param name="request">The request.</param>
     /// <returns>The response.</returns>
@@ -659,6 +671,11 @@ internal sealed class FakeResellerClub : HttpMessageHandler
         if (domain is null || domain.ExpiresAt is not { } expiresAt)
         {
             return Refuse("No Entity found for the order");
+        }
+
+        if (request.Field("auto-renew") is not ("true" or "false"))
+        {
+            return Refuse("A required field is missing");
         }
 
         if (request.Field("exp-date") != expiresAt.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture))
@@ -704,18 +721,29 @@ internal sealed class FakeResellerClub : HttpMessageHandler
             : Change(request, domain => domain.Privacy = request.Field("protect-privacy") == "true");
     }
 
-    /// <summary>Answers the cancelling of a transfer, which only an order that is not finished allows.</summary>
+    /// <summary>
+    /// Answers the cancelling of a transfer, which only an order that is not finished allows. The order is then listed
+    /// as deleted, or removed when <see cref="CancelRemovesOrder"/> is set.
+    /// </summary>
     /// <param name="request">The request.</param>
     /// <returns>The response.</returns>
     private HttpResponseMessage CancelTransfer(RecordedRequest request)
     {
         var domain = ByOrder(request);
-        if (domain is null || domain.Active)
+        if (domain is null || domain.Status != FakeDomain.InactiveStatus)
         {
             return Refuse("No transfer awaits approval for the order");
         }
 
-        _domains.Remove(domain.Name);
+        if (CancelRemovesOrder)
+        {
+            _domains.Remove(domain.Name);
+        }
+        else
+        {
+            domain.Status = FakeDomain.DeletedStatus;
+        }
+
         return Success(null);
     }
 

@@ -1,6 +1,7 @@
 using System.Net;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Registrar;
+using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Enums;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Exceptions;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Support;
 
@@ -90,9 +91,9 @@ public sealed class ResellerClubManagementTests
         Assert.Equal(PanelOperationOutcome.NotFound, result.Outcome);
     }
 
-    /// <summary>A switch whose current state the registrar did not report throws instead of guessing.</summary>
+    /// <summary>A switch whose current state the registrar did not report throws a typed fault, not a guess.</summary>
     [Fact]
-    public async Task SetAutoRenew_WhenTheStateIsNotReported_Throws()
+    public async Task SetAutoRenew_WhenTheStateIsNotReported_ThrowsAStateNotReportedFault()
     {
         var domain = Held();
         Harness.Fake.Intercept(
@@ -100,10 +101,12 @@ public sealed class ResellerClubManagementTests
             HttpStatusCode.OK,
             $$"""{"orderid":"{{domain.OrderId}}","domainname":"{{domain.Name}}","currentstatus":"Active"}""");
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        var failure = await Assert.ThrowsAsync<ResellerClubApiException>(
             () => Harness.Plugin.SetAutoRenewAsync(
                 new RegistrarFlagContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), true),
                 CancellationToken.None));
+
+        Assert.Equal(ResellerClubApiFault.StateNotReported, failure.Fault);
     }
 
     /// <summary>A details answer about another order than the one asked for is not used.</summary>
@@ -135,17 +138,19 @@ public sealed class ResellerClubManagementTests
     }
 
     /// <summary>
-    /// A held domain whose code the registrar does not reveal is an unknown state, so the plugin throws: not supported
-    /// is for a registrar that never reveals a code.
+    /// A held domain whose code the registrar does not reveal is an unknown state, so the plugin throws a typed fault:
+    /// not supported is for a registrar that never reveals a code.
     /// </summary>
     [Fact]
-    public async Task GetEppCode_WithoutACode_Throws()
+    public async Task GetEppCode_WithoutACode_ThrowsAStateNotReportedFault()
     {
         var domain = Held();
         domain.Secret = string.Empty;
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        var failure = await Assert.ThrowsAsync<ResellerClubApiException>(
             () => Harness.Plugin.GetEppCodeAsync(RegistrarHarness.DomainContext(domain), CancellationToken.None));
+
+        Assert.Equal(ResellerClubApiFault.StateNotReported, failure.Fault);
     }
 
     /// <summary>The registrant is read back in the host's shape, with the phone number in registry form.</summary>
@@ -382,10 +387,85 @@ public sealed class ResellerClubManagementTests
     }
 
     /// <summary>
-    /// An incoming transfer that awaits approval is cancelled at the registrar, and the order is gone afterwards.
+    /// A suspended order and a domain in the redemption period exist but cannot be used, so every read and change is
+    /// refused as other, and a registration of the same name is refused too and buys nothing.
     /// </summary>
+    /// <param name="status">The status the order has.</param>
+    [Theory]
+    [InlineData("Suspended")]
+    [InlineData("Pending Delete Restorable")]
+    public async Task OrdersOutOfService_AreRefusedAsOther(string status)
+    {
+        var domain = Held();
+        domain.Status = status;
+
+        var epp = await Harness.Plugin.GetEppCodeAsync(RegistrarHarness.DomainContext(domain), CancellationToken.None);
+        var lockChange = await Harness.Plugin.SetRegistrarLockAsync(
+            new RegistrarFlagContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), false),
+            CancellationToken.None);
+        var register = await Harness.Plugin.RegisterAsync(
+            RegistrarHarness.Register(domain.Name),
+            CancellationToken.None);
+
+        Assert.Equal(RegistrarRefusalReason.Other, epp.Reason);
+        Assert.Equal(RegistrarRefusalReason.Other, lockChange.Reason);
+        Assert.Equal(RegistrarRefusalReason.Other, register.Reason);
+        Assert.Equal(0, Harness.Fake.Count("domains/disable-theft-protection.json"));
+        Assert.Equal(0, Harness.Fake.RegisterCalls);
+    }
+
+    /// <summary>A deleted or archived order is a domain the account no longer holds, so it is not found.</summary>
+    /// <param name="status">The status the order has.</param>
+    [Theory]
+    [InlineData("Deleted")]
+    [InlineData("Archived")]
+    public async Task OrdersThatAreGone_AreNotFound(string status)
+    {
+        var domain = Held();
+        domain.Status = status;
+
+        var epp = await Harness.Plugin.GetEppCodeAsync(RegistrarHarness.DomainContext(domain), CancellationToken.None);
+        var check = await Harness.Plugin.CheckDomainActiveAsync(
+            RegistrarHarness.DomainContext(domain),
+            CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.NotFound, epp.Outcome);
+        Assert.Equal(PanelOperationOutcome.NotFound, check.Outcome);
+    }
+
+    /// <summary>A status the knowledge base does not list is an unknown state, so the plugin throws a fault.</summary>
     [Fact]
-    public async Task CancelTransfer_OfAPendingTransfer_CancelsIt()
+    public async Task Orders_WithAnUnlistedStatus_ThrowAnUnknownOrderStatusFault()
+    {
+        var domain = Held();
+        domain.Status = "Frozen";
+
+        var failure = await Assert.ThrowsAsync<ResellerClubApiException>(
+            () => Harness.Plugin.CheckDomainActiveAsync(
+                RegistrarHarness.DomainContext(domain),
+                CancellationToken.None));
+
+        Assert.Equal(ResellerClubApiFault.UnknownOrderStatus, failure.Fault);
+    }
+
+    /// <summary>A cancel of a transfer whose order is suspended is refused as other and sends nothing.</summary>
+    [Fact]
+    public async Task CancelTransfer_OfASuspendedOrder_IsRefusedAsOther()
+    {
+        var pending = await PendingTransferAsync();
+        pending.Status = "Suspended";
+
+        var result = await Harness.Plugin.CancelTransferAsync(
+            RegistrarHarness.DomainContext(pending),
+            CancellationToken.None);
+
+        Assert.Equal(RegistrarRefusalReason.Other, result.Reason);
+        Assert.Equal(0, Harness.Fake.Count("domains/cancel-transfer.json"));
+    }
+
+    /// <summary>Starts a transfer in that stays unfinished.</summary>
+    /// <returns>The unfinished order.</returns>
+    private async Task<FakeDomain> PendingTransferAsync()
     {
         Harness.Fake.AddExternalDomain("moved.example.test", "Sample-Auth-9001");
         await Harness.Plugin.TransferAsync(
@@ -398,13 +478,56 @@ public sealed class ResellerClubManagementTests
             CancellationToken.None);
         var pending = Harness.Fake.Find("moved.example.test");
         Assert.NotNull(pending);
+        return pending;
+    }
+
+    /// <summary>An incoming transfer that awaits approval is cancelled at the registrar.</summary>
+    [Fact]
+    public async Task CancelTransfer_OfAPendingTransfer_CancelsIt()
+    {
+        var pending = await PendingTransferAsync();
 
         var result = await Harness.Plugin.CancelTransferAsync(
             RegistrarHarness.DomainContext(pending),
             CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
-        Assert.Null(Harness.Fake.Find("moved.example.test"));
+        Assert.Equal(FakeDomain.DeletedStatus, pending.Status);
+        Assert.Equal(1, Harness.Fake.Count("domains/cancel-transfer.json"));
+    }
+
+    /// <summary>
+    /// A repeated cancel of a transfer whose order is still listed as deleted is applied already and sends nothing.
+    /// </summary>
+    [Fact]
+    public async Task CancelTransfer_Repeated_WhenTheOrderStaysListed_IsAlreadyApplied()
+    {
+        var pending = await PendingTransferAsync();
+        var context = RegistrarHarness.DomainContext(pending);
+        await Harness.Plugin.CancelTransferAsync(context, CancellationToken.None);
+
+        var repeat = await Harness.Plugin.CancelTransferAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.AlreadyApplied, repeat.Outcome);
+        Assert.Equal(1, Harness.Fake.Count("domains/cancel-transfer.json"));
+    }
+
+    /// <summary>
+    /// A registrar that removes the order of a cancelled transfer leaves nothing to tell a repeat from a transfer that
+    /// never existed, so the repeat is answered not found.
+    /// </summary>
+    [Fact]
+    public async Task CancelTransfer_Repeated_WhenTheOrderIsRemoved_IsNotFound()
+    {
+        Harness.Fake.CancelRemovesOrder = true;
+        var pending = await PendingTransferAsync();
+        var context = RegistrarHarness.DomainContext(pending);
+        var first = await Harness.Plugin.CancelTransferAsync(context, CancellationToken.None);
+
+        var repeat = await Harness.Plugin.CancelTransferAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
+        Assert.Equal(PanelOperationOutcome.NotFound, repeat.Outcome);
         Assert.Equal(1, Harness.Fake.Count("domains/cancel-transfer.json"));
     }
 

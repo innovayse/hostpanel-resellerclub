@@ -92,6 +92,35 @@ public sealed class ResellerClubContractTests
         Assert.Equal(expiry?.AddYears(2), domain.ExpiresAt);
     }
 
+    /// <summary>
+    /// A repeated cancel of a transfer cancels once and then answers applied already, while the order is still listed.
+    /// </summary>
+    [Fact]
+    public async Task CancelTransfer_Repeated_CancelsOnce()
+    {
+        Harness.Fake.AddExternalDomain("moved.example.test", "Sample-Auth-9001");
+        await Harness.Plugin.TransferAsync(
+            new RegistrarTransferContext(
+                RegistrarHarness.Connection(),
+                "moved.example.test",
+                "Sample-Auth-9001",
+                false,
+                FakeResellerClub.SampleContact()),
+            CancellationToken.None);
+        var pending = Harness.Fake.Find("moved.example.test");
+        Assert.NotNull(pending);
+
+        var first = await RegistrarContract.AssertCancelTransferIsIdempotentAsync(
+            Harness.Plugin,
+            RegistrarHarness.DomainContext(pending),
+            3,
+            CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
+        Assert.Equal(FakeDomain.DeletedStatus, pending.Status);
+        Assert.Equal(1, Harness.Fake.Count("domains/cancel-transfer.json"));
+    }
+
     /// <summary>A repeated nameserver change changes once.</summary>
     [Fact]
     public async Task SetNameservers_Repeated_ChangesOnce()

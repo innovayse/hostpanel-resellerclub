@@ -16,6 +16,14 @@ internal static class ResellerClubReplyReader
     /// <exception cref="ResellerClubApiException">The body is not JSON.</exception>
     public static ResellerClubReply Read(string path, int httpStatus, string body)
     {
+        return TryRead(body) ?? throw new ResellerClubApiException(path, httpStatus, ResellerClubApiFault.NotJson);
+    }
+
+    /// <summary>Reads one answer that may legitimately not be JSON, as the body of a server error often is.</summary>
+    /// <param name="body">The answer body.</param>
+    /// <returns>The parsed answer, or <see langword="null"/> when the body is not JSON.</returns>
+    public static ResellerClubReply? TryRead(string body)
+    {
         JsonDocument document;
         try
         {
@@ -23,7 +31,7 @@ internal static class ResellerClubReplyReader
         }
         catch (JsonException)
         {
-            throw new ResellerClubApiException(path, httpStatus, ResellerClubApiFault.NotJson);
+            return null;
         }
 
         using (document)

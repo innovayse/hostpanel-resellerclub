@@ -6,7 +6,7 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Enums;
 /// </summary>
 public enum ResellerClubApiFault
 {
-    /// <summary>The API answered a server error, throttled the call or answered an unexpected status.</summary>
+    /// <summary>The API answered a status the plugin does not expect for a call that otherwise looked usable.</summary>
     UnexpectedStatus = 1,
 
     /// <summary>The body is not JSON.</summary>
@@ -59,4 +59,37 @@ public enum ResellerClubApiFault
 
     /// <summary>A product list names the same top level domain under two product keys.</summary>
     DuplicateTld = 17,
+
+    /// <summary>The API throttled the call (HTTP 429), so nothing is known about the work.</summary>
+    RateLimited = 18,
+
+    /// <summary>
+    /// The API answered a server error (HTTP 5xx) whose body is not a sentence the plugin knows, so nothing is known
+    /// about the work.
+    /// </summary>
+    ServerError = 19,
+
+    /// <summary>The answer is longer than the plugin reads, by its declared length or the bytes that arrived.</summary>
+    TooLarge = 20,
+
+    /// <summary>The API did not finish answering within the time the plugin waits.</summary>
+    Timeout = 21,
+
+    /// <summary>The connection failed or broke while the answer was read.</summary>
+    Transport = 22,
+
+    /// <summary>The answer came from an address that is not a ResellerClub API address, as after a redirect.</summary>
+    ForeignHost = 23,
+
+    /// <summary>A details answer does not report a state or an id that the requested change depends on.</summary>
+    StateNotReported = 24,
+
+    /// <summary>The API accepted a renewal but the expiry it reports afterwards did not move.</summary>
+    RenewalNotVisible = 25,
+
+    /// <summary>A product that has domain prices lists no top level domains.</summary>
+    MissingTldList = 26,
+
+    /// <summary>The price list holds no price for any top level domain.</summary>
+    EmptyPriceList = 27,
 }

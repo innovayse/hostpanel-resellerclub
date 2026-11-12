@@ -145,7 +145,10 @@ public sealed class ResellerClubPurchaseTests
     [Fact]
     public async Task Register_WithAnUnknownSentence_Throws()
     {
-        Harness.Fake.Intercept(RegisterPath, HttpStatusCode.OK, FakeResellerClub.Failure("Something odd happened"));
+        Harness.Fake.Intercept(
+            RegisterPath,
+            HttpStatusCode.InternalServerError,
+            FakeResellerClub.Failure("Something odd happened"));
 
         var failure = await Assert.ThrowsAsync<ResellerClubApiException>(
             () => Harness.Plugin.RegisterAsync(RegistrarHarness.Register(), CancellationToken.None));
@@ -162,7 +165,7 @@ public sealed class ResellerClubPurchaseTests
     {
         Harness.Fake.Intercept(
             RegisterPath,
-            HttpStatusCode.OK,
+            HttpStatusCode.InternalServerError,
             FakeResellerClub.Failure("Request for insufficient-funds.example.test failed"));
 
         await Assert.ThrowsAsync<ResellerClubApiException>(
@@ -177,7 +180,7 @@ public sealed class ResellerClubPurchaseTests
     {
         Harness.Fake.Intercept(
             RegisterPath,
-            HttpStatusCode.OK,
+            HttpStatusCode.InternalServerError,
             FakeResellerClub.Failure(FakeResellerClub.NotWhitelistedSentence));
 
         var result = await Harness.Plugin.RegisterAsync(RegistrarHarness.Register(), CancellationToken.None);
@@ -187,8 +190,8 @@ public sealed class ResellerClubPurchaseTests
     }
 
     /// <summary>
-    /// A registration that failed after the contact was stored finds that contact again on the retry, so repeats do not
-    /// pile up unused contacts.
+    /// A registration whose connection failed after the contact was stored finds that contact again on the retry, so
+    /// repeats do not pile up unused contacts. The failure is a typed transport fault, not the connection's own error.
     /// </summary>
     [Fact]
     public async Task Register_RetriedAfterAFailedPurchaseCall_ReusesTheStoredContact()
@@ -205,10 +208,11 @@ public sealed class ResellerClubPurchaseTests
             throw new HttpRequestException("connection lost");
         };
 
-        await Assert.ThrowsAsync<HttpRequestException>(
+        var failure = await Assert.ThrowsAsync<ResellerClubApiException>(
             () => Harness.Plugin.RegisterAsync(RegistrarHarness.Register(), CancellationToken.None));
         var retry = await Harness.Plugin.RegisterAsync(RegistrarHarness.Register(), CancellationToken.None);
 
+        Assert.Equal(ResellerClubApiFault.Transport, failure.Fault);
         Assert.Equal(PanelOperationOutcome.Succeeded, retry.Outcome);
         Assert.Equal(1, Harness.Fake.ContactCount);
         Assert.Equal(1, Harness.Fake.CustomerCount);
@@ -224,7 +228,7 @@ public sealed class ResellerClubPurchaseTests
         var failure = await Assert.ThrowsAsync<ResellerClubApiException>(
             () => Harness.Plugin.RegisterAsync(RegistrarHarness.Register(), CancellationToken.None));
 
-        Assert.Equal(ResellerClubApiFault.UnexpectedStatus, failure.Fault);
+        Assert.Equal(ResellerClubApiFault.ServerError, failure.Fault);
         Assert.DoesNotContain(FakeResellerClub.ApiKey, failure.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("bad gateway", failure.Message, StringComparison.Ordinal);
     }
@@ -353,7 +357,7 @@ public sealed class ResellerClubPurchaseTests
         var pending = await Harness.Plugin.CheckDomainActiveAsync(
             RegistrarHarness.DomainContext(domain),
             CancellationToken.None);
-        domain.Active = true;
+        domain.Status = FakeDomain.ActiveStatus;
         domain.ExpiresAt = FakeResellerClub.Now.AddYears(1);
         var done = await Harness.Plugin.CheckDomainActiveAsync(
             RegistrarHarness.DomainContext(domain),
@@ -418,16 +422,86 @@ public sealed class ResellerClubPurchaseTests
         Assert.Equal(expiry, domain.ExpiresAt);
     }
 
-    /// <summary>An order that has no expiry yet cannot be renewed: the plugin throws instead of guessing.</summary>
+    /// <summary>
+    /// An order that has no expiry yet cannot be renewed: the plugin throws a typed fault instead of guessing.
+    /// </summary>
     [Fact]
-    public async Task Renew_WithoutAnExpiry_Throws()
+    public async Task Renew_WithoutAnExpiry_ThrowsAStateNotReportedFault()
     {
         var domain = Harness.Fake.AddDomain("held.example.test", null);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        var failure = await Assert.ThrowsAsync<ResellerClubApiException>(
             () => Harness.Plugin.RenewAsync(
                 new RegistrarRenewContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), 1, null),
                 CancellationToken.None));
+
+        Assert.Equal(ResellerClubApiFault.StateNotReported, failure.Fault);
+        Assert.Equal(0, Harness.Fake.RenewCalls);
+    }
+
+    /// <summary>
+    /// The renewal passes the automatic renewal setting the order read shows, whatever it is, and leaves it as it was.
+    /// </summary>
+    /// <param name="autoRenew">The setting the order has.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Renew_SendsTheOrdersOwnAutoRenewSetting(bool autoRenew)
+    {
+        var domain = Harness.Fake.AddDomain("held.example.test", FakeResellerClub.Now.AddMonths(3));
+        domain.Recurring = autoRenew;
+
+        await Harness.Plugin.RenewAsync(
+            new RegistrarRenewContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), 1, null),
+            CancellationToken.None);
+
+        var sent = Harness.Fake.Requests.Single(request => request.Path == "domains/renew.json");
+        Assert.Equal(autoRenew ? "true" : "false", sent.Field("auto-renew"));
+        Assert.Equal(autoRenew, domain.Recurring);
+        Assert.Equal(1, Harness.Fake.RenewCalls);
+    }
+
+    /// <summary>
+    /// An order that does not report its automatic renewal setting cannot be renewed without changing it by guess, so
+    /// the plugin throws before it buys anything.
+    /// </summary>
+    [Fact]
+    public async Task Renew_WhenTheAutoRenewSettingIsNotReported_ThrowsAStateNotReportedFault()
+    {
+        var domain = Harness.Fake.AddDomain("held.example.test", FakeResellerClub.Now.AddMonths(3));
+        Harness.Fake.Intercept(
+            "domains/details.json",
+            HttpStatusCode.OK,
+            $$"""
+            {"orderid":"{{domain.OrderId}}","domainname":"{{domain.Name}}",
+            "currentstatus":"Active","endtime":"1800000000"}
+            """);
+
+        var failure = await Assert.ThrowsAsync<ResellerClubApiException>(
+            () => Harness.Plugin.RenewAsync(
+                new RegistrarRenewContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), 1, null),
+                CancellationToken.None));
+
+        Assert.Equal(ResellerClubApiFault.StateNotReported, failure.Fault);
+        Assert.Equal(0, Harness.Fake.Count("domains/renew.json"));
+    }
+
+    /// <summary>
+    /// A renewal the registrar accepts but whose expiry does not move is not reported as done: the plugin throws a
+    /// typed fault so the host looks again.
+    /// </summary>
+    [Fact]
+    public async Task Renew_WhenTheExpiryDoesNotMove_ThrowsARenewalNotVisibleFault()
+    {
+        var domain = Harness.Fake.AddDomain("held.example.test", FakeResellerClub.Now.AddMonths(3));
+        Harness.Fake.Intercept("domains/renew.json", HttpStatusCode.OK, """{"status":"Success"}""");
+
+        var failure = await Assert.ThrowsAsync<ResellerClubApiException>(
+            () => Harness.Plugin.RenewAsync(
+                new RegistrarRenewContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), 1, null),
+                CancellationToken.None));
+
+        Assert.Equal(ResellerClubApiFault.RenewalNotVisible, failure.Fault);
     }
 
     /// <summary>A host reference that points at another order id is not the domain the account holds.</summary>
@@ -494,5 +568,26 @@ public sealed class ResellerClubPurchaseTests
         Assert.Equal(PanelConnectionOutcome.AuthenticationFailed, wrong.Outcome);
         Assert.Equal(PanelConnectionOutcome.Unreachable, down.Outcome);
         Assert.DoesNotContain(Harness.Log.Lines, line => line.Contains("connection refused", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// The connection test counts with a page of 10 rows, the fewest the order search accepts, and reads the total of
+    /// the answer, not the rows on the page.
+    /// </summary>
+    [Fact]
+    public async Task TestConnection_CountsWithTheSmallestPageTheApiAccepts()
+    {
+        for (var index = 0; index < 12; index++)
+        {
+            Harness.Fake.AddDomain($"count{index}.example.test", FakeResellerClub.Now.AddYears(1));
+        }
+
+        var result = await Harness.Plugin.TestConnectionAsync(
+            new RegistrarTestConnectionContext(RegistrarHarness.Connection()),
+            CancellationToken.None);
+
+        var sent = Harness.Fake.Requests.Single(request => request.Path == "domains/search.json");
+        Assert.Equal("10", sent.Field("no-of-records"));
+        Assert.Equal(12, result.AccountCount);
     }
 }

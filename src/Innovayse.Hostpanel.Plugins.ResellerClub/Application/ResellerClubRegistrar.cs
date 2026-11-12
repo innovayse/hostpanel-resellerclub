@@ -8,6 +8,8 @@ using Innovayse.Hostpanel.Plugins.ResellerClub.Domain;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Configuration;
+using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Enums;
+using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Exceptions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using ChangeAnswer = Hostpanel.Sdk.Plugins.Results.OperationResult<Hostpanel.Sdk.Plugins.Enums.RegistrarRefusalReason>;
@@ -30,9 +32,10 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Application;
 /// </para>
 /// <para>
 /// ResellerClub states no error code, only a sentence, so a refusal is answered only for a whole sentence the vendor
-/// documents. An outage, a throttled call, an answer that is not the API and any other error sentence throw, so the
-/// host treats the operation as unfinished and retries it. No answer, no log line and no exception carries the API key,
-/// an authorization code, a contact detail or the registrar's own text.
+/// documents. An outage, a timeout, a throttled call, an answer that is not the API and any other error sentence throw
+/// a <see cref="ResellerClubApiException"/> with a typed fault, so the host treats the operation as unfinished and
+/// retries it. No answer, no log line and no exception carries the API key, an authorization code, a contact detail or
+/// the registrar's own text.
 /// </para>
 /// </remarks>
 public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOperationsPlugin
@@ -40,18 +43,11 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "resellerclub";
 
-    /// <summary>
-    /// The message of the exception thrown when the registrar does not report the state a change depends on.
-    /// </summary>
-    private const string StateNotReported = "ResellerClub did not report the current state of the domain.";
-
-    /// <summary>
-    /// The message of the exception thrown when the registrar accepted a renewal but its expiry did not move.
-    /// </summary>
-    private const string RenewalNotVisible = "ResellerClub accepted the renewal but the expiry did not move.";
-
     /// <summary>The host's transport, the only way the plugin reaches the registrar.</summary>
     private readonly IPanelTransport _transport;
+
+    /// <summary>The clock the deadline of every call to the registrar runs on.</summary>
+    private readonly TimeProvider _time;
 
     /// <summary>Initializes the plugin; called by the plugin activator through its one public constructor.</summary>
     /// <param name="configuration">
@@ -66,9 +62,26 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
         IConfiguration configuration,
         ILogger<ResellerClubRegistrar> logger,
         IPanelTransport transport)
+        : this(configuration, logger, transport, TimeProvider.System)
+    {
+    }
+
+    /// <summary>Initializes the plugin with the clock its call deadlines run on; tests drive that clock.</summary>
+    /// <param name="configuration">The configuration the host composed for this plugin.</param>
+    /// <param name="logger">Structured logger.</param>
+    /// <param name="transport">
+    /// The host's transport, which creates the client every registrar request is sent on.
+    /// </param>
+    /// <param name="time">The clock the deadline of every call to the registrar runs on.</param>
+    internal ResellerClubRegistrar(
+        IConfiguration configuration,
+        ILogger<ResellerClubRegistrar> logger,
+        IPanelTransport transport,
+        TimeProvider time)
         : base(PluginId, configuration, logger)
     {
         _transport = transport;
+        _time = time;
     }
 
     /// <inheritdoc/>
@@ -111,7 +124,7 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
             return OrderRefused(RegistrarRefusalReason.DomainUnavailable);
         }
 
-        var held = await FindHeldAsync(api, name.FullName, ct);
+        var held = InService(await FindHeldAsync(api, name.FullName, ct));
         if (held.Outcome == ResellerClubOutcome.Ok)
         {
             return OrderAlreadyDone(held.Value);
@@ -194,7 +207,7 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
             return OrderRefused(RegistrarRefusalReason.TransferNotAllowed);
         }
 
-        var held = await FindHeldAsync(api, name.FullName, ct);
+        var held = InService(await FindHeldAsync(api, name.FullName, ct));
         if (held.Outcome == ResellerClubOutcome.Ok)
         {
             return OrderAlreadyDone(held.Value);
@@ -257,7 +270,7 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
             return NotConfigured<RegistrarOrder>();
         }
 
-        var held = await HeldAsync(api, context.Domain, ct);
+        var held = InService(await HeldAsync(api, context.Domain, ct));
         if (held.Outcome != ResellerClubOutcome.Ok)
         {
             return NotDone<RegistrarOrder>(held);
@@ -271,7 +284,7 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
         var domain = held.Value;
         if (domain.ExpiresAt is not { } expiresAt)
         {
-            throw new InvalidOperationException(StateNotReported);
+            throw NotReported();
         }
 
         // The registrar's expiry is the only proof that an earlier attempt already renewed.
@@ -280,7 +293,13 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
             return OrderAlreadyDone(domain);
         }
 
-        var renewed = await api.RenewAsync(domain.OrderId, context.Years, expiresAt, ct);
+        // The registrar requires the setting, and the order's own value keeps the renewal from changing it.
+        if (domain.AutoRenew is not { } autoRenew)
+        {
+            throw NotReported();
+        }
+
+        var renewed = await api.RenewAsync(domain.OrderId, context.Years, expiresAt, autoRenew, ct);
         if (renewed.Refusal is { } reason)
         {
             return OrderRefused(reason);
@@ -294,7 +313,9 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
 
         if (after.Value.ExpiresAt is not { } newExpiry || newExpiry <= expiresAt)
         {
-            throw new InvalidOperationException(RenewalNotVisible);
+            throw ResellerClubApiException.Unusable(
+                ResellerClubPaths.DomainDetails,
+                ResellerClubApiFault.RenewalNotVisible);
         }
 
         Logger.LogInformation("ResellerClub renewed order {OrderId}.", domain.OrderId);
@@ -314,24 +335,41 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
     }
 
     /// <inheritdoc/>
-    public Task<OperationResult<RegistrarRefusalReason>> CancelTransferAsync(
+    /// <remarks>
+    /// ResellerClub does not document what happens to the order of a cancelled transfer. A repeat is answered
+    /// <see cref="PanelOperationOutcome.AlreadyApplied"/> when the order is still listed as <c>Deleted</c> or
+    /// <c>Archived</c>. When the registrar drops the order from its lists, the repeat finds no domain and is answered
+    /// <see cref="PanelOperationOutcome.NotFound"/>, which cannot be told from a transfer that never existed.
+    /// </remarks>
+    public async Task<OperationResult<RegistrarRefusalReason>> CancelTransferAsync(
         RegistrarDomainContext context,
         CancellationToken ct)
     {
-        return ChangeDomainAsync(
-            context.Connection,
-            context.Domain,
-            async (api, domain) =>
-            {
-                // Only an order the registrar has not finished is a transfer that still awaits approval.
-                if (domain.Status == ResellerClubDomainStatus.Active)
-                {
-                    return ChangeAnswer.Refused(RegistrarRefusalReason.TransferNotAllowed);
-                }
+        var api = ApiFor(context.Connection);
+        if (api is null)
+        {
+            return NotConfigured();
+        }
 
-                return Applied(await api.CancelTransferAsync(domain.OrderId, ct));
-            },
-            ct);
+        var held = await HeldAsync(api, context.Domain, ct);
+        if (held.Outcome == ResellerClubOutcome.Ok && IsGone(held.Value.Status))
+        {
+            return ChangeAnswer.AlreadyDone();
+        }
+
+        var inService = InService(held);
+        if (inService.Outcome != ResellerClubOutcome.Ok)
+        {
+            return NotDone(inService);
+        }
+
+        // Only an order the registrar has not finished is a transfer that still awaits approval.
+        if (inService.Value.Status == ResellerClubDomainStatus.Active)
+        {
+            return ChangeAnswer.Refused(RegistrarRefusalReason.TransferNotAllowed);
+        }
+
+        return Applied(await api.CancelTransferAsync(inService.Value.OrderId, ct));
     }
 
     /// <inheritdoc/>
@@ -459,7 +497,7 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
                     return ChangeAnswer.AlreadyDone();
                 }
 
-                var customerId = domain.CustomerId ?? throw new InvalidOperationException(StateNotReported);
+                var customerId = domain.CustomerId ?? throw NotReported();
                 var contact = await api.EnsureContactAsync(customerId, context.Contact, ct);
                 if (contact.Outcome != ResellerClubOutcome.Ok)
                 {
@@ -640,7 +678,7 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
     /// <summary>Reads the authorization code of an order.</summary>
     /// <param name="domain">The order as ResellerClub holds it.</param>
     /// <returns>The code, as a success.</returns>
-    /// <exception cref="InvalidOperationException">
+    /// <exception cref="ResellerClubApiException">
     /// The registrar revealed no code for a domain it holds, which is an unknown state and not a registrar that never
     /// reveals one.
     /// </exception>
@@ -648,7 +686,7 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
     {
         if (domain.EppCode is not { } code)
         {
-            throw new InvalidOperationException(StateNotReported);
+            throw NotReported();
         }
 
         return ValueResult<RegistrarEppCode, RegistrarRefusalReason>.Done(code);
@@ -728,6 +766,47 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
     private static ChangeAnswer Applied(ResellerClubResult applied)
     {
         return applied.Refusal is { } reason ? ChangeAnswer.Refused(reason) : ChangeAnswer.Done();
+    }
+
+    /// <summary>Builds the failure for a details answer that leaves out what a change depends on.</summary>
+    /// <returns>The exception to throw: the outcome is unknown, so the host retries.</returns>
+    private static ResellerClubApiException NotReported()
+    {
+        return ResellerClubApiException.Unusable(
+            ResellerClubPaths.DomainDetails,
+            ResellerClubApiFault.StateNotReported);
+    }
+
+    /// <summary>Tells whether the account no longer holds an order: it was deleted or archived.</summary>
+    /// <param name="status">Where the order stands.</param>
+    /// <returns><see langword="true"/> for a deleted or an archived order.</returns>
+    private static bool IsGone(ResellerClubDomainStatus status)
+    {
+        return status is ResellerClubDomainStatus.Deleted or ResellerClubDomainStatus.Archived;
+    }
+
+    /// <summary>
+    /// Decides what the status of a held order means for an operation that needs the domain in service. A deleted or
+    /// archived order is a domain the account does not hold. A suspended order and a domain waiting in the redemption
+    /// period exist but cannot be used or changed, which is refused as <see cref="RegistrarRefusalReason.Other"/>.
+    /// </summary>
+    /// <param name="held">The order found, or nothing found, or a refusal.</param>
+    /// <returns>The order when it is active or still pending, otherwise the matching not found or refusal.</returns>
+    private static ResellerClubResult<ResellerClubDomain> InService(ResellerClubResult<ResellerClubDomain> held)
+    {
+        if (held.Outcome != ResellerClubOutcome.Ok)
+        {
+            return held;
+        }
+
+        if (IsGone(held.Value.Status))
+        {
+            return ResellerClubResult<ResellerClubDomain>.NotFound();
+        }
+
+        var unusable = held.Value.Status is ResellerClubDomainStatus.Suspended
+            or ResellerClubDomainStatus.PendingDeleteRestorable;
+        return unusable ? ResellerClubResult<ResellerClubDomain>.Refused(RegistrarRefusalReason.Other) : held;
     }
 
     /// <summary>Writes a nameserver the way it is compared: in lower case and without a final dot.</summary>
@@ -841,7 +920,7 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
     private IResellerClubApi? ApiFor(RegistrarConnection connection)
     {
         var endpoint = ResellerClubEndpoint.TryCreate(connection);
-        return endpoint is null ? null : new ResellerClubApiClient(_transport.CreateClient(), endpoint, Logger);
+        return endpoint is null ? null : new ResellerClubApiClient(_transport.CreateClient(), endpoint, Logger, _time);
     }
 
     /// <summary>Runs a read on a domain the account holds.</summary>
@@ -866,7 +945,7 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
             return NotConfigured<TValue>();
         }
 
-        var held = await HeldAsync(api, domain, ct);
+        var held = InService(await HeldAsync(api, domain, ct));
         return held.Outcome == ResellerClubOutcome.Ok
             ? await read(api, held.Value)
             : NotDone<TValue>(held);
@@ -890,7 +969,7 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
             return NotConfigured();
         }
 
-        var held = await HeldAsync(api, domain, ct);
+        var held = InService(await HeldAsync(api, domain, ct));
         return held.Outcome == ResellerClubOutcome.Ok
             ? await change(api, held.Value)
             : NotDone(held);
@@ -904,7 +983,7 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
     /// <param name="apply">Switches the flag at the registrar.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Succeeded, already applied, nothing found, or a refusal.</returns>
-    /// <exception cref="InvalidOperationException">
+    /// <exception cref="ResellerClubApiException">
     /// The registrar did not report the current state, so the plugin cannot tell whether a change is needed.
     /// </exception>
     private Task<OperationResult<RegistrarRefusalReason>> SetFlagAsync(
@@ -920,7 +999,7 @@ public sealed class ResellerClubRegistrar : RegistrarProviderBase, IRegistrarOpe
             {
                 if (current(domain) is not { } state)
                 {
-                    throw new InvalidOperationException(StateNotReported);
+                    throw NotReported();
                 }
 
                 return state == context.Enabled

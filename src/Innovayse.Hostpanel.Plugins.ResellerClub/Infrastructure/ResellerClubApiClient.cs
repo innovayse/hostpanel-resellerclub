@@ -27,8 +27,11 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
     /// </summary>
     private const int MaxPages = 20;
 
-    /// <summary>How many rows the call that only counts asks for.</summary>
-    private const int CountProbeSize = 1;
+    /// <summary>
+    /// How many rows the call that only counts asks for: 10, the fewest the API accepts (it takes 10 to 500, as the
+    /// knowledge base documents for the order search). Only the total of the answer is read.
+    /// </summary>
+    private const int CountProbeSize = 10;
 
     /// <summary>The first page of a search.</summary>
     private const int FirstPage = 1;
@@ -40,9 +43,10 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
     /// <param name="http">The client created by the host's transport for this operation.</param>
     /// <param name="endpoint">Where the API answers and the credentials to sign with.</param>
     /// <param name="logger">Structured logger.</param>
-    public ResellerClubApiClient(HttpClient http, ResellerClubEndpoint endpoint, ILogger logger)
+    /// <param name="time">The clock the deadline of every call runs on.</param>
+    public ResellerClubApiClient(HttpClient http, ResellerClubEndpoint endpoint, ILogger logger, TimeProvider time)
     {
-        _sender = new ResellerClubSender(http, endpoint, logger);
+        _sender = new ResellerClubSender(http, endpoint, logger, time);
     }
 
     /// <inheritdoc/>
@@ -281,6 +285,7 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
         string orderId,
         int years,
         DateTimeOffset expiresAt,
+        bool autoRenew,
         CancellationToken ct)
     {
         return CommandAsync(
@@ -289,6 +294,7 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
                 ResellerClubCall.Field(ResellerClubFields.OrderId, orderId),
                 ResellerClubCall.Field(ResellerClubFields.Years, Number(years)),
                 ResellerClubCall.Field(ResellerClubFields.ExpiryDate, Number(expiresAt.ToUnixTimeSeconds())),
+                ResellerClubCall.Field(ResellerClubFields.AutoRenew, Word(autoRenew)),
                 ResellerClubCall.Field(ResellerClubFields.InvoiceOption, ResellerClubFields.NoInvoice)),
             ct);
     }

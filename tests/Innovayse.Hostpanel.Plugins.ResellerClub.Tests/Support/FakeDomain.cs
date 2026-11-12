@@ -3,6 +3,15 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Support;
 /// <summary>One domain order the fake registrar holds, with the state the plugin reads and changes.</summary>
 internal sealed class FakeDomain
 {
+    /// <summary>The current status of a registered domain, as the details answer writes it.</summary>
+    public const string ActiveStatus = "Active";
+
+    /// <summary>The current status of an order that is not finished, as the details answer writes it.</summary>
+    public const string InactiveStatus = "InActive";
+
+    /// <summary>The current status of a deleted order, as the details answer writes it.</summary>
+    public const string DeletedStatus = "Deleted";
+
     /// <summary>Initializes the order.</summary>
     /// <param name="orderId">The order id.</param>
     /// <param name="name">The domain name, in lower case.</param>
@@ -25,8 +34,8 @@ internal sealed class FakeDomain
     /// <summary>Gets or sets when the registration ends.</summary>
     public DateTimeOffset? ExpiresAt { get; set; }
 
-    /// <summary>Gets or sets a value that tells whether the order is finished.</summary>
-    public bool Active { get; set; } = true;
+    /// <summary>Gets or sets where the order stands, written the way the details answer writes it.</summary>
+    public string Status { get; set; } = ActiveStatus;
 
     /// <summary>Gets or sets a value that tells whether the registrar renews the domain by itself.</summary>
     public bool Recurring { get; set; }

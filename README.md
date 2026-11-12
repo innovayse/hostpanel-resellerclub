@@ -24,19 +24,48 @@ a lost answer ends in the same state.
 | `CheckAvailabilityAsync` | Availability of the name. How the registrar words a top level domain it does not sell is not known, so that case throws. |
 | `RegisterAsync` | Finds the domain among the account's orders first (found: `AlreadyApplied` with the same order id). Otherwise finds or creates the customer of the registrant's e-mail address, finds the contact the customer already holds with the same details or stores it, and registers, paid from the reseller balance (`NoInvoice`). Without nameservers the customer's default ones are used. |
 | `TransferAsync` | Same lookup, then starts the transfer with the authorization code. The order answers `RequiresPolling` until the registrar finishes it. |
-| `RenewAsync` | Reads the registrar's expiry. When it is already at or past the host's expiry plus the years the answer is `AlreadyApplied`. Otherwise the registrar's own expiry is sent as `exp-date`, which the registrar checks, and the expiry is read again to prove it moved. |
-| `CheckDomainActiveAsync` | Reads the order: `Active` finishes it, `InActive` keeps it pending, any other status is unknown and throws. |
+| `RenewAsync` | Reads the registrar's expiry. When it is already at or past the host's expiry plus the years the answer is `AlreadyApplied`. Otherwise the registrar's own expiry is sent as `exp-date`, which the registrar checks, together with the order's own automatic renewal setting as `auto-renew` (the call [requires it](https://manage.resellerclub.com/kb/answer/746), and the order's value leaves the setting as it was; an order that does not report it throws a `StateNotReported` fault). The expiry is read again to prove it moved (`RenewalNotVisible` fault when it did not). |
+| `CheckDomainActiveAsync` | Reads the order: `Active` finishes it, `InActive` keeps it pending (`RequiresPolling`). The other statuses the [details answer](https://manage.resellerclub.com/kb/answer/1755) documents are explicit, see "Order statuses" below; a status that is not documented throws. |
 | `SetNameserversAsync` | Compares with the current list (case and a trailing dot ignored) and changes only when different. |
 | `SetAutoRenewAsync`, `SetWhoisPrivacyAsync`, `SetRegistrarLockAsync` | Read the state, change only when different. A state the registrar does not report throws. |
 | `InitiateOutgoingTransferAsync` | Unlocks the domain (the same call as switching the lock off). |
 | `GetEppCodeAsync` | Reads the authorization code. A domain the account holds for which the registrar reveals no code is an unknown state and throws; `NotSupported` is for a registrar that never reveals one. |
 | `GetContactAsync`, `SetContactAsync` | Reads the registrant; a change finds or stores the contact and points the four roles at it, unless the domain already holds the same details. |
 | `GetDnsRecordsAsync`, `AddDnsRecordAsync`, `UpdateDnsRecordAsync`, `DeleteDnsRecordAsync` | A, AAAA, CNAME, MX, TXT and NS records, found by type, host and value. An update of the time to live or the priority alone is made in place with the registrar's `update-<type>-record` call ([documented](https://manage.resellerclub.com/kb/answer/1098)) and is skipped when the record already has them. Any other update adds the new record before it removes the old one, so a lost answer leaves a state the retry can finish. |
-| `TestConnectionAsync` | Counts the account's domains (the count is the number of domains). Never throws for an unreachable registrar. |
-| `CancelTransferAsync` | Cancels an incoming transfer that still awaits approval with `domains/cancel-transfer.json` ([documented](https://manage.resellerclub.com/kb/answer/759)). A domain the registrar has finished is no transfer to cancel and is refused with `TransferNotAllowed` without a call. |
-| `GetTldPricingAsync` | Reads what the registrar charges the reseller: the cost price list ([documented](https://manage.resellerclub.com/kb/answer/1029)) is keyed by product key, the product list ([documented](https://manage.resellerclub.com/kb/answer/833)) says which top level domains each product key covers, and the reseller details ([documented](https://manage.resellerclub.com/kb/answer/809)) give the accounting currency. A top level domain listed under two product keys throws. |
+| `TestConnectionAsync` | Counts the account's domains with a page of 10 rows, the fewest the [order search](https://manage.resellerclub.com/kb/answer/771) accepts (it takes 10 to 500), and reads the total (`recsindb`) as the number of domains. Never throws for an unreachable registrar. |
+| `CancelTransferAsync` | Cancels an incoming transfer that still awaits approval with `domains/cancel-transfer.json` ([documented](https://manage.resellerclub.com/kb/answer/759)). A domain the registrar has finished is no transfer to cancel and is refused with `TransferNotAllowed` without a call. A repeat is `AlreadyApplied` when the order is still listed as `Deleted` or `Archived`, see "Cancelling a transfer" below. |
+| `GetTldPricingAsync` | Reads what the registrar charges the reseller: the cost price list ([documented](https://manage.resellerclub.com/kb/answer/1029)) is keyed by product key, the product list ([documented](https://manage.resellerclub.com/kb/answer/833)) says which top level domains each product key covers, and the reseller details ([documented](https://manage.resellerclub.com/kb/answer/809)) give the accounting currency. A top level domain listed under two product keys throws (`DuplicateTld`), as does a product with domain prices and no `tldlist` (`MissingTldList`) and a price list in which nothing is priced (`EmptyPriceList`). |
 
 A domain the account does not hold, or whose order id differs from the host's reference, is `NotFound`.
+
+### Order statuses
+
+The details answer documents six current statuses ([answer 1755](https://manage.resellerclub.com/kb/answer/1755)). The
+plugin gives each one an explicit outcome and throws only for a status that is not in that list:
+
+| Status | Outcome for a read or a change |
+|---|---|
+| `Active` | The domain is registered and in service. |
+| `InActive` | The order is not finished, as a transfer in is until the other registrar lets go: `RequiresPolling`. |
+| `Suspended` | The order exists but cannot be used or changed: refused as `Other`, nothing is sent. |
+| `Pending Delete Restorable` | The domain waits in the redemption period and cannot be changed: refused as `Other`, nothing is sent. |
+| `Deleted`, `Archived` | The account no longer holds the domain: `NotFound`. Registering the same name goes on as for a free name. |
+
+`RegistrarRefusalReason` has no value for a suspended or a deleted order, so `Other` is the honest refusal.
+
+### Cancelling a transfer
+
+The documentation of `domains/cancel-transfer.json` says what the call does and answers `Success`, and nothing about the
+order afterwards. The SDK contract wants a repeated cancel to answer `Succeeded` or `AlreadyApplied`, so the plugin
+handles both possibilities and does not claim to know which one the vendor does:
+
+- The order stays in the lists as `Deleted` or `Archived`: the first cancel is `Succeeded` and a repeat is `AlreadyApplied`
+  without a call. This is the case the SDK contract test `AssertCancelTransferIsIdempotentAsync` exercises in this
+  repository, against a fake that is built that way as an assumption, not as a fact about the vendor.
+- The vendor removes the order: a repeat finds no domain and the host receives `NotFound`. A cancelled transfer and a
+  transfer that never existed cannot then be told apart, and answering success for an order the account does not hold
+  would hide a wrong reference, so the plugin does not. A host that gets `NotFound` after a lost answer to its own cancel
+  should treat the transfer as gone. Which case the vendor implements is an item of the sandbox list below.
 
 ### Left out, on purpose
 
@@ -62,11 +91,26 @@ A domain the account does not hold, or whose order id differs from the host's re
   sentence the vendor documents (today the one for an address that is not on the IP whitelist, quoted on the
   [access and authentication page](https://manage.resellerclub.com/kb/answer/753)), ignoring case and a final full stop. The
   sentences live in `Infrastructure/ResellerClubRefusals.cs`.
-- An outage, HTTP 5xx or 429, an answer that is not JSON, and every other error sentence all throw. That includes a balance that
-  is too low, a wrong authorization code and a top level domain the registrar does not sell: until the sandbox confirms their
-  wording, the host retries instead of being told a reason the plugin guessed. Each throw is a `ResellerClubApiException` that
-  carries a typed `ResellerClubApiFault` (`UnexpectedStatus`, `NotJson`, `UnrecognisedError` and so on) and never the registrar's
-  text. The host retries, which is safe because every operation is idempotent.
+- The same page says that an error comes as **HTTP 500 with a message**. The body of a 5xx answer is therefore read (within
+  the byte limit below) and its sentence classified like any other: a known sentence is a refusal whatever the HTTP status, and
+  anything else throws. A 5xx without a usable sentence is an outage (`ServerError`); a 5xx or a 200 with a sentence the plugin
+  does not know is `UnrecognisedError`.
+- Everything else that leaves the outcome unknown throws a `ResellerClubApiException` that carries a typed
+  `ResellerClubApiFault` (never the registrar's text, and never an inner exception): `RateLimited` (HTTP 429), `ServerError`,
+  `UnrecognisedError`, `NotJson`, `UnexpectedStatus`, `TooLarge`, `Timeout`, `Transport`, `ForeignHost`, and the faults of an
+  answer that lacks what the plugin needs (`MissingId`, `StateNotReported`, `RenewalNotVisible` and so on). That includes a
+  balance that is too low, a wrong authorization code and a top level domain the registrar does not sell: until the sandbox
+  confirms their wording, the host retries instead of being told a reason the plugin guessed. The host retries, which is safe
+  because every operation is idempotent.
+- **Size.** Only the headers are awaited first. An answer that declares more than 16 MiB (`ResellerClubBodyReader.MaxBytes`,
+  far above the cost price list) is refused before its body is read, and a body of unknown length is cut off when the bytes
+  that arrive pass the limit: `TooLarge`.
+- **Address.** The address the answer finally came from (after any redirect) is judged by the same rule as a saved address
+  (https, default port, one of the two vendor hosts exactly) before the body is read; otherwise `ForeignHost`.
+- **Time.** A call has 60 seconds from the request to the last byte of the answer, measured on a `TimeProvider` (the public
+  constructor uses the system clock, an internal one takes the clock so the tests drive it): `Timeout`. A cancellation the
+  caller asked for stays a cancellation. A failed or broken connection (`HttpRequestException`, `IOException`) is
+  `Transport`, without the original exception, whose text can hold an address.
 - HTTP 401 and 403 are `AccessDenied`. An account without its id or key refuses with `AccessDenied` and sends nothing.
 - The API key, the reseller id, authorization codes and contact details are never in a log line, an exception message, a result
   `ToString` or an address. Every call is a form `POST`, so the credentials travel in the body.
@@ -150,20 +194,30 @@ The behaviour below follows ResellerClub's HTTP API as the plugin's author under
 the fake registrar in this repository. Confirm each point with the test API before going live. Every call path and field name
 is written once, in `Infrastructure/Configuration/ResellerClubPaths.cs` and `ResellerClubFields.cs`.
 
-- Every call, reads included, is accepted as a form `POST` with `auth-userid` and `api-key` in the body (so the key is never in
-  an address), and answers JSON. The [access and authentication page](https://manage.resellerclub.com/kb/answer/753) says that
-  reads use `GET` and changes use `POST`, so a read that only works as `GET` would have to be sent with the key in the address,
-  which the plugin does not do; confirm that the test API accepts `POST` for the reads.
-- A failure is JSON with `status` equal to `ERROR` (any case) and the sentence in `message` or `error`. The same page says an
-  error carries HTTP 500 with a message; the plugin treats every 5xx as an unknown outcome and throws. Only the whole sentences of
-  `ResellerClubRefusals` are refusals; the sandbox may show more that can be added there with their exact wording.
+- **Release gate: reads sent as `POST`.** Every call, reads included, is sent as a form `POST` with `auth-userid` and `api-key`
+  in the body (so the key is never in an address), and answers JSON. The
+  [access and authentication page](https://manage.resellerclub.com/kb/answer/753) says that reads use `GET` and changes use
+  `POST`, and that a call needing a particular method returns an error otherwise. A read that only works as `GET` would have to
+  carry the key in the address, which the plugin does not do. Do not release until the test API is shown to accept `POST` for
+  the reads (searches, details, availability, pricing); if it does not, the plugin needs a decision, not a workaround.
+- A failure is JSON with `status` equal to `ERROR` (any case) and the sentence in `message` or `error`, with HTTP 500
+  ([documented](https://manage.resellerclub.com/kb/answer/753)); the plugin also accepts it with HTTP 200. Only the whole
+  sentences of `ResellerClubRefusals` are refusals; the sandbox may show more that can be added there with their exact wording.
 - `domains/search.json` accepts `domain-name` (a partial match), `no-of-records` and `page-no`, and answers `recsindb` plus
   numbered rows with `entity.description` and `orders.orderid`. `customers/search.json` accepts `username` and answers rows
   with `customer.username` and `customer.customerid`. `dns/manage/search-records.json` accepts `domain-name` and `type` and
   answers rows with `host`, `value`, `timetolive` and `priority`.
 - `domains/available.json` accepts the first label as `domain-name` and the rest as `tlds`, and answers an object keyed by the
   full name whose `status` is `available`, `regthroughus` or `regthroughothers` ([documented](https://manage.resellerclub.com/kb/answer/764)).
-  How a top level domain that is not sold is answered is not known, so the plugin throws for it.
+  How a top level domain that is not sold is answered is not known, so the plugin throws for it. The page also documents
+  `unknown` (the registry connection is not available) and that availability can come back as `unknown` for more than 5 names of a
+  Donuts group or 15 strings of `.CA` in one call; the plugin asks for one name, and an `unknown` status throws
+  (`UnknownAvailability`), so the host checks again later.
+- **Availability host.** The only address the page gives for this call is `https://domaincheck.httpapi.com/api/domains/available.json`,
+  as an example of the test URL. It does not say that the call must use that host, so the plugin sends it to the plain API host
+  like every other call and does not allow a third host: the API key only ever goes to `httpapi.com` and `test.httpapi.com`.
+  Confirm in the sandbox that the plain host answers it. If the vendor requires the `domaincheck` host, add it to the host list
+  of `ResellerClubEndpoint` (the same rule judges the address of every answer) and to `ResellerClubPaths` in one change.
 - `domains/details.json` with `options=All` answers `orderid`, `domainname`, `currentstatus` (`Active` or `InActive`),
   `endtime` (Unix seconds), `recurring` (auto renew), `isprivacyprotected`, `orderstatus` (a list holding `transferlock` when
   locked), `customerid`, `domsecret` (the authorization code), `ns1`, `ns2` and so on, and a `registrantcontact` object with
@@ -171,8 +225,9 @@ is written once, in `Infrastructure/Configuration/ResellerClubPaths.cs` and `Res
 - An incoming transfer shows as an order whose `currentstatus` is `InActive` until it completes, and has no `endtime` yet.
 - `customers/signup.json`, `contacts/add.json` answer the new id as a bare number. `domains/register.json` and
   `domains/transfer.json` answer the order id as `entityid`. `domains/customer-default-ns.json` answers `ns1`, `ns2`.
-- `domains/renew.json` takes the current expiry as `exp-date` and refuses a mismatch; `invoice-option=NoInvoice` pays from the
-  reseller balance.
+- `domains/renew.json` takes the current expiry as `exp-date` and refuses a mismatch, and requires `auto-renew`
+  ([documented](https://manage.resellerclub.com/kb/answer/746)), which the plugin sends unchanged from the order it just read;
+  `invoice-option=NoInvoice` pays from the reseller balance.
 - The paths `domains/modify-ns.json`, `enable-theft-protection.json`, `disable-theft-protection.json`,
   `modify-privacy-protection.json` (needs `protect-privacy` and `reason`), `modify-auto-renewal-status.json`
   (`auto-renew`), `modify-contact.json` (the four contact ids) and `dns/manage/add-<type>-record.json`,
@@ -182,8 +237,9 @@ is written once, in `Infrastructure/Configuration/ResellerClubPaths.cs` and `Res
   `status`, `no-of-records` and `page-no`, and answers rows with `entity.entityid`, `contact.name`, `contact.company`,
   `contact.emailaddr`, `contact.address1`, `contact.address2`, `contact.city`, `contact.state`, `contact.country`, `contact.zip`,
   `contact.telnocc` and `contact.telno`. A contact with the same details is reused instead of stored again.
-- `domains/cancel-transfer.json` ([documented](https://manage.resellerclub.com/kb/answer/759)) takes `order-id`. Whether the order
-  is gone afterwards, so that a repeat finds no domain and answers not found, is not documented.
+- `domains/cancel-transfer.json` ([documented](https://manage.resellerclub.com/kb/answer/759)) takes `order-id`. What the order
+  is afterwards is not documented: listed as `Deleted` or `Archived` (a repeat is `AlreadyApplied`) or removed (a repeat is
+  `NotFound`). Confirm which, see "Cancelling a transfer".
 - `dns/manage/update-<type>-record.json` ([documented](https://manage.resellerclub.com/kb/answer/1098)) takes `domain-name`, `host`,
   `current-value`, `new-value`, `ttl` and, for MX, `priority`, and accepts the same value as `current-value` and `new-value`.
 - `products/reseller-cost-price.json` ([documented](https://manage.resellerclub.com/kb/answer/1029)) answers
@@ -192,10 +248,31 @@ is written once, in `Infrastructure/Configuration/ResellerClubPaths.cs` and `Res
   for each domain product; the knowledge base does not state that member, it is the one assumption of the price list.
 - Contacts the host stores in the registry form `+cc.number` (as `+1.5550100`) are the only phone numbers the plugin sends; a
   number in any other form is refused as `ContactInvalid` instead of being split by guesswork.
+- `domains/search.json` takes `no-of-records` from 10 to 500 ([documented](https://manage.resellerclub.com/kb/answer/771)); the
+  plugin uses 50 for a page and 10 for the count. Whether the customer, contact and DNS searches have the same range is not
+  documented; their page of 50 is within it.
+- The `currentstatus` of a details answer is one of `InActive`, `Active`, `Suspended`, `Pending Delete Restorable`, `Deleted`
+  or `Archived` ([documented](https://manage.resellerclub.com/kb/answer/1755)); see "Order statuses".
 - WHOIS privacy can be switched on only for a domain that already has the privacy service; otherwise the registrar's answer is
   an error the plugin does not recognise and it throws.
 - Each registration or contact change that is repeated after a lost answer finds the earlier result first, and a contact stored
   before a failed registration call is found again by its details instead of being stored a second time.
+
+## Known limitations
+
+- **Contact roles.** The plugin points the registrant, administrative, technical and billing roles at one stored contact. For
+  some top level domains the [registration call](https://manage.resellerclub.com/kb/answer/752) wants `-1` instead of a contact
+  for a role: administrative for `.EU`, `.RU`, `.UK`; technical for `.EU`, `.FR`, `.RU`, `.UK`; billing for `.BERLIN`, `.CA`,
+  `.EU`, `.FR`, `.NL`, `.NZ`, `.RU`, `.UK`, `.LONDON`. The plugin does not send `-1`, so a registration of these top level
+  domains (and a contact change on them) is expected to be refused by the vendor in a sentence the plugin does not know and
+  therefore throws; the host retries for ever instead of being told a reason. Handling it needs a table of the top level
+  domains per role, kept in step with the vendor's list, which is a separate change. Until then do not sell these top level
+  domains through this plugin.
+- **Authorization code.** A transfer with an empty code is refused as `EppCodeInvalid` before any call. The vendor is more
+  lenient: the code is [optional](https://manage.resellerclub.com/kb/answer/758) and can be given later by the administrative
+  contact, and it is required at order time only for `.AU`, `.CA`, `.DE`, `.EU` and `.NZ`. The plugin always wants a code, so a
+  transfer started without one for another top level domain is not possible through it.
+- **Reads as `POST`.** See the release gate in the assumptions above.
 
 ## Security
 

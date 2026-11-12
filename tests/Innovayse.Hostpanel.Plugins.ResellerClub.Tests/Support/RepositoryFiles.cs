@@ -44,11 +44,19 @@ internal static class RepositoryFiles
         return JsonDocument.Parse(File.ReadAllText(path));
     }
 
+    /// <summary>Finds a file the package ships, as copied beside the test assembly.</summary>
+    /// <param name="relativePath">The path relative to the package root, such as the manifest's icon.</param>
+    /// <returns>The absolute path; the file may not exist.</returns>
+    public static string ShippedPath(string relativePath)
+    {
+        return Path.Combine(AppContext.BaseDirectory, relativePath);
+    }
+
     /// <summary>Reads the manifest copied beside the test assembly, which is the one the package ships.</summary>
     /// <returns>The text of the manifest.</returns>
     public static string ShippedManifestText()
     {
-        return File.ReadAllText(Path.Combine(AppContext.BaseDirectory, ManifestFile));
+        return File.ReadAllText(ShippedPath(ManifestFile));
     }
 
     /// <summary>Reads the pixel size of a WebP image from its header.</summary>

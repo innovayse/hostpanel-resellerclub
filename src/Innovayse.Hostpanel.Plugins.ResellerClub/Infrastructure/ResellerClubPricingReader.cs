@@ -42,10 +42,11 @@ internal static class ResellerClubPricingReader
     /// <param name="products">The answer of the product details call.</param>
     /// <param name="costs">The answer of the cost price call.</param>
     /// <returns>
-    /// One entry per top level domain; a product without a list of top level domains or without a price is left out.
+    /// One entry per top level domain; a product that is not a domain product, or that has no price entry, is left out.
     /// </returns>
     /// <exception cref="ResellerClubApiException">
-    /// A period or a price cannot be read, or a top level domain is listed under two products.
+    /// A period or a price cannot be read, a product with domain prices lists no top level domains, a top level domain
+    /// is listed under two products, or no top level domain is priced at all.
     /// </exception>
     public static IReadOnlyList<RegistrarTldPricing> Read(
         string currency,
@@ -55,16 +56,31 @@ internal static class ResellerClubPricingReader
         var pricing = new Dictionary<string, RegistrarTldPricing>(StringComparer.Ordinal);
         foreach (var (key, product) in products.Members())
         {
-            var tlds = product.Texts(ResellerClubFields.TldList);
             var cost = costs.Child(key);
-            if (tlds is null || cost is null)
+            if (cost is null)
             {
                 continue;
             }
 
-            var register = Periods(cost.Child(ResellerClubFields.PriceRegister));
-            var transfer = Periods(cost.Child(ResellerClubFields.PriceTransfer));
-            var renew = Periods(cost.Child(ResellerClubFields.PriceRenew));
+            var registerPrices = cost.Child(ResellerClubFields.PriceRegister);
+            var transferPrices = cost.Child(ResellerClubFields.PriceTransfer);
+            var renewPrices = cost.Child(ResellerClubFields.PriceRenew);
+            if (registerPrices is null && transferPrices is null && renewPrices is null)
+            {
+                // A product with no domain price is not a domain product, such as hosting.
+                continue;
+            }
+
+            if (product.Texts(ResellerClubFields.TldList) is not { Count: > 0 } tlds)
+            {
+                throw ResellerClubApiException.Unusable(
+                    ResellerClubPaths.ProductDetails,
+                    ResellerClubApiFault.MissingTldList);
+            }
+
+            var register = Periods(registerPrices);
+            var transfer = Periods(transferPrices);
+            var renew = Periods(renewPrices);
             foreach (var tld in tlds.Select(Normalized))
             {
                 if (!pricing.TryAdd(tld, new RegistrarTldPricing(tld, currency, register, transfer, renew)))
@@ -74,6 +90,13 @@ internal static class ResellerClubPricingReader
                         ResellerClubApiFault.DuplicateTld);
                 }
             }
+        }
+
+        if (pricing.Count == 0)
+        {
+            throw ResellerClubApiException.Unusable(
+                ResellerClubPaths.ResellerCostPrice,
+                ResellerClubApiFault.EmptyPriceList);
         }
 
         return pricing.Values.ToList();

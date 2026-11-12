@@ -11,12 +11,17 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Support;
 internal sealed class RegistrarHarness
 {
     /// <summary>Initializes the harness with an empty reseller account that holds a balance of 1000.</summary>
-    public RegistrarHarness()
+    /// <param name="time">The clock the call deadlines run on, or <see langword="null"/> for the system clock.</param>
+    public RegistrarHarness(TimeProvider? time = null)
     {
         Fake = new FakeResellerClub();
         Transport = new FakePanelTransport(Fake);
         Log = new RecordingLogger<ResellerClubRegistrar>();
-        Plugin = new ResellerClubRegistrar(new ConfigurationBuilder().Build(), Log, Transport);
+        Plugin = new ResellerClubRegistrar(
+            new ConfigurationBuilder().Build(),
+            Log,
+            Transport,
+            time ?? TimeProvider.System);
     }
 
     /// <summary>Gets the fake registrar.</summary>

@@ -22,6 +22,20 @@ internal static class ResellerClubDomainReader
     /// </summary>
     private const long MaxUnixSeconds = 253402300799L;
 
+    /// <summary>
+    /// The current order statuses the knowledge base documents for a details answer, and the status each one stands
+    /// for. An order that is not finished is written <c>InActive</c>.
+    /// </summary>
+    private static readonly Dictionary<string, ResellerClubDomainStatus> Known = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [ResellerClubFields.StatusActive] = ResellerClubDomainStatus.Active,
+        [ResellerClubFields.StatusInactive] = ResellerClubDomainStatus.Pending,
+        [ResellerClubFields.StatusSuspended] = ResellerClubDomainStatus.Suspended,
+        [ResellerClubFields.StatusPendingDeleteRestorable] = ResellerClubDomainStatus.PendingDeleteRestorable,
+        [ResellerClubFields.StatusDeleted] = ResellerClubDomainStatus.Deleted,
+        [ResellerClubFields.StatusArchived] = ResellerClubDomainStatus.Archived,
+    };
+
     /// <summary>Reads one details answer.</summary>
     /// <param name="root">The answer.</param>
     /// <param name="expectedOrderId">
@@ -99,22 +113,17 @@ internal static class ResellerClubDomainReader
     /// <summary>Reads where the order stands.</summary>
     /// <param name="text">The status text of the answer.</param>
     /// <returns>The status.</returns>
-    /// <exception cref="ResellerClubApiException">The text is a status the plugin does not know.</exception>
+    /// <exception cref="ResellerClubApiException">The text is a status the knowledge base does not list.</exception>
     private static ResellerClubDomainStatus ReadStatus(string? text)
     {
-        if (string.Equals(text, ResellerClubFields.StatusActive, StringComparison.OrdinalIgnoreCase))
+        if (text is null || !Known.TryGetValue(text.Trim(), out var status))
         {
-            return ResellerClubDomainStatus.Active;
+            throw ResellerClubApiException.Unusable(
+                ResellerClubPaths.DomainDetails,
+                ResellerClubApiFault.UnknownOrderStatus);
         }
 
-        if (string.Equals(text, ResellerClubFields.StatusInactive, StringComparison.OrdinalIgnoreCase))
-        {
-            return ResellerClubDomainStatus.Pending;
-        }
-
-        throw ResellerClubApiException.Unusable(
-            ResellerClubPaths.DomainDetails,
-            ResellerClubApiFault.UnknownOrderStatus);
+        return status;
     }
 
     /// <summary>Reads the expiry of the order.</summary>

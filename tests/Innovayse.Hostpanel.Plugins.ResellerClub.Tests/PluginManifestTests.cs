@@ -15,11 +15,13 @@ public sealed class PluginManifestTests
     private static readonly string[] SettingKeys = ["account_name", "api_key", "api_url", "test_mode"];
 
     /// <summary>
-    /// Reads the manifest with plain options, so only what the SDK types declare themselves is needed to read it: the
-    /// member names come from the SDK, and enum values are read by name.
+    /// Reads the manifest with plain options and nothing else than the two things the SDK types need: member names
+    /// matched without regard to case, and enum values read by name. No naming policy and none of the web defaults
+    /// help the manifest to load.
     /// </summary>
     private static readonly JsonSerializerOptions Options = new()
     {
+        PropertyNameCaseInsensitive = true,
         Converters = { new JsonStringEnumConverter() },
     };
 

@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "resellerclub",
   "name": "ResellerClub",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Innovayse",
   "description": "Domain registrar plugin for a ResellerClub reseller account: availability, registration, transfer in, renewal, nameservers, contacts, DNS records, registrar lock, WHOIS privacy and automatic renewal.",
   "type": "Registrar",

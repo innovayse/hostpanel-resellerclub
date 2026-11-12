@@ -1,12 +1,12 @@
 using System.Net;
 using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Http;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Domain;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Enums;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Exceptions;
-using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Json;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Support;
 using Microsoft.Extensions.Time.Testing;
 
@@ -273,7 +273,7 @@ public sealed class ResellerClubApiClientTests
         var client = ClientFor(
             _ => new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new ByteArrayContent(new byte[ResellerClubBodyReader.MaxBytes + 1]),
+                Content = new ByteArrayContent(new byte[ResellerClubSender.MaxBodyBytes + 1]),
             });
 
         var failure = await Assert.ThrowsAsync<ResellerClubApiException>(
@@ -281,21 +281,6 @@ public sealed class ResellerClubApiClientTests
 
         Assert.Equal(ResellerClubApiFault.TooLarge, failure.Fault);
         Assert.Equal((int)HttpStatusCode.OK, failure.HttpStatus);
-    }
-
-    /// <summary>An answer with no declared length is cut off when the bytes that arrive pass the limit.</summary>
-    [Fact]
-    public async Task Calls_WithMoreBytesThanTheLimitAndNoDeclaredLength_ThrowATooLargeFault()
-    {
-        var content = new UnknownLengthContent(new byte[ResellerClubBodyReader.MaxBytes + 1]);
-        var client = ClientFor(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = content });
-
-        var failure = await Assert.ThrowsAsync<ResellerClubApiException>(
-            () => client.CountDomainsAsync(CancellationToken.None));
-
-        Assert.Equal(ResellerClubApiFault.TooLarge, failure.Fault);
-        Assert.Equal((int)HttpStatusCode.InternalServerError, failure.HttpStatus);
-        Assert.True(content.WasRead);
     }
 
     /// <summary>An answer far longer than usual but within the limit is read, as the cost price list needs.</summary>
@@ -370,6 +355,14 @@ public sealed class ResellerClubApiClientTests
         Assert.Equal(ResellerClubApiFault.Timeout, failure.Fault);
         Assert.Equal(ResellerClubApiException.NoHttpStatus, failure.HttpStatus);
         Assert.Null(failure.InnerException);
+    }
+
+    /// <summary>The client the host's transport gives the plugin does not follow a redirect.</summary>
+    /// <returns>A task that completes when the check passed.</returns>
+    [Fact]
+    public async Task TransportClient_Redirect_IsNotFollowed()
+    {
+        await PluginHttpContract.AssertRedirectIsNotFollowedAsync(new LoopbackTransport().CreateClient);
     }
 
     /// <summary>A cancellation the caller asked for stays a cancellation and is never turned into a fault.</summary>

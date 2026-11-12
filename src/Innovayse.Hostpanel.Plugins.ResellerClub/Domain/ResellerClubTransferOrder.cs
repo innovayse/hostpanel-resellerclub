@@ -1,4 +1,5 @@
 using System.Text;
+using Hostpanel.Sdk.Plugins.Diagnostics;
 
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Domain;
 
@@ -20,9 +21,6 @@ public sealed record ResellerClubTransferOrder(
     string CustomerId,
     string ContactId)
 {
-    /// <summary>The text printed in place of the authorization code.</summary>
-    private const string Mask = "***";
-
     /// <summary>
     /// Prints the record without its secret member, so the generated <c>ToString</c> never reveals it.
     /// </summary>
@@ -31,7 +29,7 @@ public sealed record ResellerClubTransferOrder(
     private bool PrintMembers(StringBuilder builder)
     {
         builder.Append("DomainName = ").Append(DomainName);
-        builder.Append(", EppCode = ").Append(Mask);
+        builder.Append(", EppCode = ").Append(SecretMask.Text);
         builder.Append(", WhoisPrivacy = ").Append(WhoisPrivacy);
         builder.Append(", CustomerId = ").Append(CustomerId);
         builder.Append(", ContactId = ").Append(ContactId);

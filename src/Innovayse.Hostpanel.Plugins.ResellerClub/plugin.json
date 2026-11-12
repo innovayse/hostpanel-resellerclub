@@ -1,0 +1,88 @@
+{
+  "manifestVersion": 2,
+  "id": "resellerclub",
+  "name": "ResellerClub",
+  "version": "1.0.0",
+  "author": "Innovayse",
+  "description": "Domain registrar plugin for a ResellerClub reseller account: availability, registration, transfer in, renewal, nameservers, contacts, DNS records, registrar lock, WHOIS privacy and automatic renewal.",
+  "type": "Registrar",
+  "category": "Domain Registrars",
+  "color": "#6d5ef6",
+  "tags": ["domains", "registrar", "reseller", "dns", "resellerclub"],
+  "icon": "assets/icon.png",
+  "entryPoint": "Innovayse.Hostpanel.Plugins.ResellerClub.Application.ResellerClubRegistrar",
+  "sdkVersion": "1.0",
+  "license": "Proprietary",
+  "minHostVersion": "0.4.0",
+  "permissions": [],
+  "documentationUrl": "https://github.com/innovayse/hostpanel-resellerclub#readme",
+  "supportUrl": "https://github.com/innovayse/hostpanel-resellerclub/issues",
+  "showInIntegrations": true,
+  "integrationsCategory": "Domain Registrars",
+  "capabilities": [
+    "registrarOperations"
+  ],
+  "settings": [
+    {
+      "key": "account_name",
+      "label": "setting.accountName",
+      "type": "text",
+      "required": true,
+      "description": "setting.accountName.help"
+    },
+    {
+      "key": "api_key",
+      "label": "setting.apiKey",
+      "type": "secret",
+      "required": true,
+      "description": "setting.apiKey.help"
+    },
+    {
+      "key": "api_url",
+      "label": "setting.apiUrl",
+      "type": "url",
+      "required": false,
+      "description": "setting.apiUrl.help"
+    },
+    {
+      "key": "test_mode",
+      "label": "setting.testMode",
+      "type": "boolean",
+      "required": false,
+      "default": "true",
+      "description": "setting.testMode.help"
+    }
+  ],
+  "locales": {
+    "en": {
+      "setting.accountName": "Reseller ID",
+      "setting.accountName.help": "The numeric reseller id shown in the ResellerClub control panel under Settings, API. The plugin sends it as the auth-userid of every call.",
+      "setting.apiKey": "API key",
+      "setting.apiKey.help": "The API key of the same reseller account. Allow the address of this panel's server in the API IP whitelist of ResellerClub, or every call is refused.",
+      "setting.apiUrl": "API address",
+      "setting.apiUrl.help": "Leave empty to use ResellerClub's own address for the chosen mode. A saved address is used only when it is an https address on httpapi.com or test.httpapi.com; any other address makes the account unusable.",
+      "setting.testMode": "Test mode",
+      "setting.testMode.help": "Sends every call to ResellerClub's test API, which uses its own reseller account and moves no money. Switch it off only with live credentials."
+    },
+    "ru": {
+      "setting.accountName": "ID реселлера",
+      "setting.accountName.help": "Числовой идентификатор реселлера из панели ResellerClub (Settings, API). Плагин передаёт его как auth-userid в каждом запросе.",
+      "setting.apiKey": "API-ключ",
+      "setting.apiKey.help": "API-ключ того же аккаунта реселлера. Добавьте адрес сервера этой панели в белый список IP для API в ResellerClub, иначе все запросы будут отклонены.",
+      "setting.apiUrl": "Адрес API",
+      "setting.apiUrl.help": "Оставьте пустым, чтобы использовать адрес ResellerClub для выбранного режима. Сохранённый адрес используется, только если это https-адрес на httpapi.com или test.httpapi.com; любой другой адрес делает аккаунт непригодным.",
+      "setting.testMode": "Тестовый режим",
+      "setting.testMode.help": "Отправляет все запросы в тестовый API ResellerClub, у которого свой аккаунт реселлера и который не списывает деньги. Отключайте только с боевыми ключами."
+    },
+    "hy": {
+      "setting.accountName": "Վերավաճառողի ID",
+      "setting.accountName.help": "ResellerClub-ի կառավարման վահանակում (Settings, API) ցուցադրվող վերավաճառողի թվային նույնացուցիչը։ Plugin-ը այն ուղարկում է որպես auth-userid՝ յուրաքանչյուր հարցման մեջ։",
+      "setting.apiKey": "API բանալի",
+      "setting.apiKey.help": "Նույն վերավաճառողի հաշվի API բանալին։ Այս վահանակի սերվերի հասցեն ավելացրեք ResellerClub-ի API-ի IP սպիտակ ցուցակում, հակառակ դեպքում բոլոր հարցումները մերժվում են։",
+      "setting.apiUrl": "API հասցե",
+      "setting.apiUrl.help": "Թողեք դատարկ՝ ընտրված ռեժիմի համար ResellerClub-ի սեփական հասցեն օգտագործելու համար։ Պահված հասցեն օգտագործվում է միայն եթե այն https հասցե է httpapi.com կամ test.httpapi.com-ում, ցանկացած այլ հասցե հաշիվը դարձնում է անօգտագործելի։",
+      "setting.testMode": "Թեստային ռեժիմ",
+      "setting.testMode.help": "Բոլոր հարցումները ուղարկում է ResellerClub-ի թեստային API, որն ունի իր վերավաճառողի հաշիվը և գումար չի գանձում։ Անջատեք միայն իրական բանալիներով։"
+    }
+  }
+}

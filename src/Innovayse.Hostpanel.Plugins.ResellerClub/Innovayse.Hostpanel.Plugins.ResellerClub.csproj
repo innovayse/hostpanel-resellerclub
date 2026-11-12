@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Innovayse.Hostpanel.Plugins.ResellerClub</AssemblyName>
+    <RootNamespace>Innovayse.Hostpanel.Plugins.ResellerClub</RootNamespace>
+    <Version>1.0.0</Version>
+    <Description>ResellerClub registrar plugin for Hostpanel: availability, registration, transfer, renewal, nameservers, contacts, DNS records and domain switches.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- ExcludeAssets="runtime" keeps the SDK assembly out of the plugin's own output: the host already loads it, and a
+         second copy breaks every cast (the host refuses such a package). -->
+    <PackageReference Include="Hostpanel.Sdk" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="plugin.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="assets/icon.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
+      <_Parameter1>Innovayse.Hostpanel.Plugins.ResellerClub.Tests</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+</Project>

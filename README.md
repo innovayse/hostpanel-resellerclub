@@ -120,7 +120,7 @@ handles both possibilities and does not claim to know which one the vendor does:
 
 | Key | Type | Required | Meaning |
 |---|---|---|---|
-| `account_name` | text | yes | The reseller id, sent as `auth-userid`. |
+| `reseller_id` | text | yes | The reseller id, sent as `auth-userid`. |
 | `api_key` | secret | yes | The API key of the same account. Stored encrypted by the host and never logged. |
 | `api_url` | url | no | An alternative API address. It must be an https address on `httpapi.com` or `test.httpapi.com`, without a port, credentials, query or fragment; any other address makes the account unusable and nothing is sent, so the API key never reaches another host. Empty uses `https://httpapi.com/api/`, or `https://test.httpapi.com/api/` in test mode. |
 | `test_mode` | boolean | no | Uses the test API, which has its own reseller account and moves no money. On by default, so a new account cannot touch the live API by accident. |

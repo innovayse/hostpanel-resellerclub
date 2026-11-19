@@ -24,11 +24,11 @@
   ],
   "settings": [
     {
-      "key": "account_name",
-      "label": "setting.accountName",
+      "key": "reseller_id",
+      "label": "setting.resellerId",
       "type": "text",
       "required": true,
-      "description": "setting.accountName.help"
+      "description": "setting.resellerId.help"
     },
     {
       "key": "api_key",
@@ -55,8 +55,8 @@
   ],
   "locales": {
     "en": {
-      "setting.accountName": "Reseller ID",
-      "setting.accountName.help": "The numeric reseller id shown in the ResellerClub control panel under Settings, API. The plugin sends it as the auth-userid of every call.",
+      "setting.resellerId": "Reseller ID",
+      "setting.resellerId.help": "The numeric reseller id shown in the ResellerClub control panel under Settings, API. The plugin sends it as the auth-userid of every call.",
       "setting.apiKey": "API key",
       "setting.apiKey.help": "The API key of the same reseller account. Allow the address of this panel's server in the API IP whitelist of ResellerClub, or every call is refused.",
       "setting.apiUrl": "API address",
@@ -65,8 +65,8 @@
       "setting.testMode.help": "Sends every call to ResellerClub's test API, which uses its own reseller account and moves no money. Switch it off only with live credentials."
     },
     "ru": {
-      "setting.accountName": "ID реселлера",
-      "setting.accountName.help": "Числовой идентификатор реселлера из панели ResellerClub (Settings, API). Плагин передаёт его как auth-userid в каждом запросе.",
+      "setting.resellerId": "ID реселлера",
+      "setting.resellerId.help": "Числовой идентификатор реселлера из панели ResellerClub (Settings, API). Плагин передаёт его как auth-userid в каждом запросе.",
       "setting.apiKey": "API-ключ",
       "setting.apiKey.help": "API-ключ того же аккаунта реселлера. Добавьте адрес сервера этой панели в белый список IP для API в ResellerClub, иначе все запросы будут отклонены.",
       "setting.apiUrl": "Адрес API",
@@ -75,8 +75,8 @@
       "setting.testMode.help": "Отправляет все запросы в тестовый API ResellerClub, у которого свой аккаунт реселлера и который не списывает деньги. Отключайте только с боевыми ключами."
     },
     "hy": {
-      "setting.accountName": "Վերավաճառողի ID",
-      "setting.accountName.help": "ResellerClub-ի կառավարման վահանակում (Settings, API) ցուցադրվող վերավաճառողի թվային նույնացուցիչը։ Plugin-ը այն ուղարկում է որպես auth-userid՝ յուրաքանչյուր հարցման մեջ։",
+      "setting.resellerId": "Վերավաճառողի ID",
+      "setting.resellerId.help": "ResellerClub-ի կառավարման վահանակում (Settings, API) ցուցադրվող վերավաճառողի թվային նույնացուցիչը։ Plugin-ը այն ուղարկում է որպես auth-userid՝ յուրաքանչյուր հարցման մեջ։",
       "setting.apiKey": "API բանալի",
       "setting.apiKey.help": "Նույն վերավաճառողի հաշվի API բանալին։ Այս վահանակի սերվերի հասցեն ավելացրեք ResellerClub-ի API-ի IP սպիտակ ցուցակում, հակառակ դեպքում բոլոր հարցումները մերժվում են։",
       "setting.apiUrl": "API հասցե",

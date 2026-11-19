@@ -12,7 +12,7 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Tests;
 public sealed class PluginManifestTests
 {
     /// <summary>The setting keys the host turns into the registrar account of every call.</summary>
-    private static readonly string[] SettingKeys = ["account_name", "api_key", "api_url", "test_mode"];
+    private static readonly string[] SettingKeys = ["reseller_id", "api_key", "api_url", "test_mode"];
 
     /// <summary>
     /// Reads the manifest with plain options and nothing else than the two things the SDK types need: member names
@@ -105,8 +105,8 @@ public sealed class PluginManifestTests
         var settings = Load().GetSettings().ToDictionary(setting => setting.Key);
 
         Assert.Equal(SettingKeys.Order(StringComparer.Ordinal), settings.Keys.Order(StringComparer.Ordinal));
-        Assert.Equal(PluginSettingType.Text, settings["account_name"].Type);
-        Assert.True(settings["account_name"].Required);
+        Assert.Equal(PluginSettingType.Text, settings["reseller_id"].Type);
+        Assert.True(settings["reseller_id"].Required);
         Assert.Equal(PluginSettingType.Secret, settings["api_key"].Type);
         Assert.True(settings["api_key"].Required);
         Assert.Equal(PluginSettingType.Url, settings["api_url"].Type);

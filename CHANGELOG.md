@@ -2,6 +2,12 @@
 
 All notable changes to this plugin are documented in this file.
 
+## [Unreleased]
+
+### Changed
+
+- The reseller id setting is declared as `reseller_id`, the key the host already stores for ResellerClub (it was `account_name`), so an id an operator saved in the host carries over. The plugin id and the `api_key` key are unchanged.
+
 ## [1.0.1]
 
 ### Changed

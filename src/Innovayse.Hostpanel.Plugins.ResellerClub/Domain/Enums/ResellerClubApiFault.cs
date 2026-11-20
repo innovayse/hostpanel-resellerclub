@@ -1,4 +1,4 @@
-namespace Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Enums;
+namespace Innovayse.Hostpanel.Plugins.ResellerClub.Domain.Enums;
 
 /// <summary>
 /// Why an answer of ResellerClub could not be used, in terms that carry no registrar text. The values start at 1, 0 is

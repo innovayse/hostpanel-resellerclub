@@ -16,8 +16,8 @@ internal sealed class RegistrarHarness
     {
         Fake = new FakeResellerClub();
         Transport = new FakePanelTransport(Fake);
-        Log = new RecordingLogger<ResellerClubRegistrar>();
-        Plugin = new ResellerClubRegistrar(
+        Log = new RecordingLogger<ResellerClubRegistrarPlugin>();
+        Plugin = new ResellerClubRegistrarPlugin(
             new ConfigurationBuilder().Build(),
             Log,
             Transport,
@@ -31,10 +31,10 @@ internal sealed class RegistrarHarness
     public FakePanelTransport Transport { get; }
 
     /// <summary>Gets the logger the plugin writes to.</summary>
-    public RecordingLogger<ResellerClubRegistrar> Log { get; }
+    public RecordingLogger<ResellerClubRegistrarPlugin> Log { get; }
 
     /// <summary>Gets the plugin under test.</summary>
-    public ResellerClubRegistrar Plugin { get; }
+    public ResellerClubRegistrarPlugin Plugin { get; }
 
     /// <summary>Builds the saved account of the fake registrar.</summary>
     /// <param name="accountName">

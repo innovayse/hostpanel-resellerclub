@@ -41,7 +41,7 @@ public sealed class PluginManifestTests
 
         Assert.Equal(2, manifest.ManifestVersion);
         Assert.Equal(PluginType.Registrar, manifest.Type);
-        Assert.Equal(ResellerClubRegistrar.PluginId, manifest.Id);
+        Assert.Equal(ResellerClubRegistrarPlugin.PluginId, manifest.Id);
         Assert.Matches("^[a-z0-9-]{1,64}$", manifest.Id);
         Assert.Equal("Innovayse", manifest.Author);
         Assert.True(manifest.ShowInIntegrations);
@@ -55,7 +55,7 @@ public sealed class PluginManifestTests
     public void Manifest_CapabilitiesAgreeWithTheInterfaces()
     {
         var capabilities = Load().Capabilities.ToArray();
-        var type = typeof(ResellerClubRegistrar);
+        var type = typeof(ResellerClubRegistrarPlugin);
 
         Assert.Equal(new[] { PluginCapabilities.RegistrarOperations }, capabilities);
         Assert.True(typeof(IRegistrarOperationsPlugin).IsAssignableFrom(type));
@@ -68,16 +68,16 @@ public sealed class PluginManifestTests
     [Fact]
     public void Manifest_EntryPointIsTheRegistrar()
     {
-        var type = typeof(ResellerClubRegistrar).Assembly.GetType(Load().EntryPoint);
+        var type = typeof(ResellerClubRegistrarPlugin).Assembly.GetType(Load().EntryPoint);
 
-        Assert.Equal(typeof(ResellerClubRegistrar), type);
+        Assert.Equal(typeof(ResellerClubRegistrarPlugin), type);
     }
 
     /// <summary>The plugin compiles against the SDK major the host requires, and carries no copy of it.</summary>
     [Fact]
     public void Plugin_IsBuiltAgainstSdkThree()
     {
-        var references = typeof(ResellerClubRegistrar).Assembly.GetReferencedAssemblies();
+        var references = typeof(ResellerClubRegistrarPlugin).Assembly.GetReferencedAssemblies();
         var sdk = references.Single(name => name.Name == "Hostpanel.Sdk");
 
         Assert.Equal(3, sdk.Version?.Major);
@@ -87,7 +87,7 @@ public sealed class PluginManifestTests
     [Fact]
     public void Manifest_VersionMatchesTheAssembly()
     {
-        var assemblyVersion = typeof(ResellerClubRegistrar).Assembly.GetName().Version;
+        var assemblyVersion = typeof(ResellerClubRegistrarPlugin).Assembly.GetName().Version;
 
         Assert.NotNull(assemblyVersion);
         Assert.Equal(
@@ -97,7 +97,7 @@ public sealed class PluginManifestTests
 
     /// <summary>
     /// The settings are typed: the id is required text, the key is a required secret, the address is an optional url
-    /// and the test switch a boolean that is on until the admin turns it off.
+    /// and the test switch a boolean that is off until the admin turns it on, like the other registrar plugins.
     /// </summary>
     [Fact]
     public void Manifest_DeclaresTypedSettings()
@@ -112,7 +112,7 @@ public sealed class PluginManifestTests
         Assert.Equal(PluginSettingType.Url, settings["api_url"].Type);
         Assert.False(settings["api_url"].Required);
         Assert.Equal(PluginSettingType.Boolean, settings["test_mode"].Type);
-        Assert.Equal("true", settings["test_mode"].Default);
+        Assert.Equal("false", settings["test_mode"].Default);
     }
 
     /// <summary>English, Russian and Armenian define the same keys, none of them empty.</summary>

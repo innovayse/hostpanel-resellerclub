@@ -9,7 +9,7 @@ sell and manage domains through one ResellerClub reseller account. It is an exte
 references only the published `Hostpanel.Sdk` package.
 
 - Plugin id: `resellerclub`, type `Registrar`, manifest version 2, capability `registrarOperations`.
-- SDK: `Hostpanel.Sdk` **3.7.0** (3.6.0 was the first release with the registrar contract; 3.7.0 adds `PluginHttp` and `SecretMask`), pinned in `Directory.Packages.props`.
+- SDK: `Hostpanel.Sdk` **3.10.0** (3.6.0 was the first release with the registrar contract; 3.7.0 adds `PluginHttp` and `SecretMask`), pinned in `Directory.Packages.props`. The plugin uses nothing that is new after 3.7.0; `minHostVersion` is 0.7.1, the first host release built on 3.10.0.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
@@ -82,6 +82,21 @@ handles both possibilities and does not claim to know which one the vendor does:
     switch the service on and off and that list, change and remove a rule are not verified, so the plugin does not offer
     forwarding rather than answer something made up. This is a choice, not a missing API.
 - **SRV records** are refused (`DnsRecordInvalid`): the host's record has a priority but no weight or port.
+- **Not done in this release, and why.**
+  - Needs the SDK (tracked in innovayse/hostpanel-sdk#95): child nameservers, domain restore, a single sign on link
+    (`customers/generate-login-token.json`), an availability answer with a reason, a domain state read and list, a
+    registrar balance read, hosting, e-mail and SSL products, and a shared domain name type. The duplicate domain name
+    parser (`Domain/ResellerClubDomainName.cs`) stays until the SDK has the shared one.
+  - Needs behaviour only a test account shows: `domains/purchase-privacy.json` (the details answer has no member that
+    says whether the privacy service was ever bought, so a call could not tell "switch on" from "buy"), `dns/activate.json`
+    (what a repeat answers is not documented, and a guess would break every DNS call), the DNS management switch (there
+    is no call that switches it off), domain forwarding, name suggestions, premium names, `validate-transfer`,
+    `resend-rfa` and the reseller balance read. Each needs its answers confirmed in the sandbox first.
+  - Refusals for an unsupported top level domain, a too low balance and a wrong authorization code are not mapped: the
+    knowledge base page that quotes the sentences needs a login, and the sentences are not published elsewhere, so they
+    still throw (see "Failure rules"). Add each whole sentence to `ResellerClubRefusals` with its test once the sandbox
+    shows it.
+  - The license stays as the owner set it.
 - The plugin does no money arithmetic: prices and balances are the registrar's.
 
 ### Failure rules
@@ -123,7 +138,7 @@ handles both possibilities and does not claim to know which one the vendor does:
 | `reseller_id` | text | yes | The reseller id, sent as `auth-userid`. |
 | `api_key` | secret | yes | The API key of the same account. Stored encrypted by the host and never logged. |
 | `api_url` | url | no | An alternative API address. It must be an https address on `httpapi.com` or `test.httpapi.com`, without a port, credentials, query or fragment; any other address makes the account unusable and nothing is sent, so the API key never reaches another host. Empty uses `https://httpapi.com/api/`, or `https://test.httpapi.com/api/` in test mode. |
-| `test_mode` | boolean | no | Uses the test API, which has its own reseller account and moves no money. On by default, so a new account cannot touch the live API by accident. |
+| `test_mode` | boolean | no | Uses the test API, which has its own reseller account and moves no money. Off by default, like the other registrar plugins: a live account is the normal install, and the admin turns it on for a test account. |
 
 ResellerClub only accepts calls from addresses on the API IP whitelist of the reseller account: add the address of the server
 that runs Hostpanel, or every call is refused.
@@ -137,8 +152,8 @@ connection.
 2. Add the public key of the release to the host (`PluginSigning__OperatorKeys__0__KeyId` and
    `PluginSigning__OperatorKeys__0__PublicKey`).
 3. In Hostpanel open Settings, Plugin Manager, Install Plugin and upload the ZIP. Restart from the banner.
-4. Open Integrations, the ResellerClub card, enter the reseller id and key and save. Test mode is on by default: switch it off
-   only with live credentials. Then enable the plugin.
+4. Open Integrations, the ResellerClub card, enter the reseller id and key and save. Test mode is off by default: switch it on
+   only with test credentials. Then enable the plugin.
 
 ## Development
 
@@ -157,10 +172,14 @@ Layout:
 
 ```
 src/Innovayse.Hostpanel.Plugins.ResellerClub/
-  Domain/            result types, domain names, phones, contacts, DNS record rules
-  Application/       ResellerClubRegistrar (the entry point), Interfaces/IResellerClubApi (the port)
+  Domain/            result types, domain names, phones, contacts, DNS record rules, the typed faults
+                     (ResellerClubApiException, ResellerClubApiFault)
+  Application/       ResellerClubRegistrarPlugin (the entry point, which only composes and delegates), the operation
+                     classes (ResellerClubOrderOperations, ResellerClubDomainOperations, ResellerClubDnsOperations,
+                     ResellerClubAccountOperations), ResellerClubDomainLoader and ResellerClubOutcomes (what they
+                     share), Interfaces/IResellerClubApi (the port)
   Infrastructure/    ResellerClubApiClient and the sender, mappers and readers, the refusal sentences, Configuration/ (paths,
-                     fields, endpoint), Enums/ (the typed faults), Json/, Exceptions/
+                     fields, endpoint), Json/
   plugin.json        the manifest shipped in the package
   assets/icon.png    the plugin icon named by "icon" in plugin.json (the official logo, a 360 by 80 PNG)
 screenshots/         the cover and the screenshots the marketplace shows (WebP, 1600 by 1000), shipped in the package
@@ -192,10 +211,11 @@ file, so the icon is a PNG and is never traced or redrawn.
 ## Assumptions to verify in the sandbox
 
 The behaviour below follows ResellerClub's HTTP API as the plugin's author understands it and has been tested only against
-the fake registrar in this repository. Confirm each point with the test API before going live. Every call path and field name
+the fake registrar in this repository. Confirm each point with the test API before going live. The list was read again in November 2026 and nothing on it could be confirmed or refuted without a test account, because the knowledge base pages that hold the exact wording are behind a login: every item below is still open. Every call path and field name
 is written once, in `Infrastructure/Configuration/ResellerClubPaths.cs` and `ResellerClubFields.cs`.
 
-- **Release gate: reads sent as `POST`.** Every call, reads included, is sent as a form `POST` with `auth-userid` and `api-key`
+- **Release gate: reads sent as `POST`.** *Still open:* this needs a test API account, which the work on this release did
+  not have, and the knowledge base page is behind a login, so the gate stays closed and the warning stays. Every call, reads included, is sent as a form `POST` with `auth-userid` and `api-key`
   in the body (so the key is never in an address), and answers JSON. The
   [access and authentication page](https://manage.resellerclub.com/kb/answer/753) says that reads use `GET` and changes use
   `POST`, and that a call needing a particular method returns an error otherwise. A read that only works as `GET` would have to

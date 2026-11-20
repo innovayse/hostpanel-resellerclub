@@ -1,8 +1,8 @@
 using System.Net;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Registrar;
-using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Enums;
-using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Exceptions;
+using Innovayse.Hostpanel.Plugins.ResellerClub.Domain;
+using Innovayse.Hostpanel.Plugins.ResellerClub.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Application;

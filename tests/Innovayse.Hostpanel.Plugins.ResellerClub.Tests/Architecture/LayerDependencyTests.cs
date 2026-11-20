@@ -23,7 +23,7 @@ public sealed class LayerDependencyTests
         | BindingFlags.DeclaredOnly;
 
     /// <summary>The plugin assembly.</summary>
-    private static readonly Assembly PluginAssembly = typeof(ResellerClubRegistrar).Assembly;
+    private static readonly Assembly PluginAssembly = typeof(ResellerClubRegistrarPlugin).Assembly;
 
     /// <summary>Domain rules and value types never reach the other layers.</summary>
     [Fact]
@@ -53,7 +53,7 @@ public sealed class LayerDependencyTests
     [Fact]
     public void Application_DoesNotReferenceInfrastructure_ExceptTheEntryPoint()
     {
-        var types = TypesIn("Application").Where(t => Outermost(t) != typeof(ResellerClubRegistrar));
+        var types = TypesIn("Application").Where(t => Outermost(t) != typeof(ResellerClubRegistrarPlugin));
 
         var offences = Offences(types, Root + ".Infrastructure");
 
@@ -64,7 +64,7 @@ public sealed class LayerDependencyTests
     [Fact]
     public void Infrastructure_DoesNotReferenceTheEntryPoint()
     {
-        var offences = Offences(TypesIn("Infrastructure"), typeof(ResellerClubRegistrar).FullName!);
+        var offences = Offences(TypesIn("Infrastructure"), typeof(ResellerClubRegistrarPlugin).FullName!);
 
         Assert.Empty(offences);
     }

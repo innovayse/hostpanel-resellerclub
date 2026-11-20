@@ -1,7 +1,7 @@
 using System.Text.Json;
+using Innovayse.Hostpanel.Plugins.ResellerClub.Domain;
+using Innovayse.Hostpanel.Plugins.ResellerClub.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure;
-using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Enums;
-using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Exceptions;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Json;
 
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Infrastructure;

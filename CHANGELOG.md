@@ -4,9 +4,21 @@ All notable changes to this plugin are documented in this file.
 
 ## [Unreleased]
 
+## [1.1.0]
+
 ### Changed
 
 - The reseller id setting is declared as `reseller_id`, the key the host already stores for ResellerClub (it was `account_name`), so an id an operator saved in the host carries over. The plugin id and the `api_key` key are unchanged.
+- The 1,099 line registrar class is split the way the other registrar plugins are. `ResellerClubRegistrarPlugin` is now a thin entry point that only composes and delegates, and the work lives in `ResellerClubOrderOperations`, `ResellerClubDomainOperations`, `ResellerClubDnsOperations` and `ResellerClubAccountOperations`, which share `ResellerClubDomainLoader` and `ResellerClubOutcomes`. The class was renamed from `ResellerClubRegistrar`, so `entryPoint` in `plugin.json` names the new class. Apart from the `test_mode` default described below, behaviour is unchanged.
+- The typed faults (`ResellerClubApiException`, `ResellerClubApiFault`) moved from Infrastructure to Domain, so Application can raise a fault without reaching into Infrastructure, as the layer test requires. The call paths stay in Infrastructure, in `Configuration/ResellerClubPaths.cs`, and a fault that Application raises about an answer already read names no path.
+- The `test_mode` setting is off by default, like the other registrar plugins, and the setting text says to switch it on only with test credentials. An operator who installs the plugin for a test account switches it on.
+- Adopts `Hostpanel.Sdk` 3.10.0, pinned to `[3.10.0]`, and `minHostVersion` is 0.7.1, the first host release built on it. The plugin uses nothing that is new after 3.7.0.
+- The class remarks and the README now say the same about e-mail forwarding: the API has forwarding calls, but they are not verified, so leaving them out is a choice and not a missing API.
+
+### Added
+
+- Tests for the contact mapper, the DNS mapper, the domain reader, the sender, the passwords, the JSON view and the reply reader, which had none of their own, and for how the status of a held order decides what an operation may do.
+- The README lists what is not done and why: what needs a change of the SDK, what needs behaviour that only a test account shows, and the refusal sentences that are still unknown.
 
 ## [1.0.1]
 

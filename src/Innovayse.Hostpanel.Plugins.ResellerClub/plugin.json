@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "resellerclub",
   "name": "ResellerClub",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "author": "Innovayse",
   "description": "Domain registrar plugin for a ResellerClub reseller account: availability, registration, transfer in, renewal, nameservers, contacts, DNS records, registrar lock, WHOIS privacy and automatic renewal.",
   "type": "Registrar",
@@ -10,10 +10,10 @@
   "color": "#6d5ef6",
   "tags": ["domains", "registrar", "reseller", "dns", "resellerclub"],
   "icon": "assets/icon.png",
-  "entryPoint": "Innovayse.Hostpanel.Plugins.ResellerClub.Application.ResellerClubRegistrar",
+  "entryPoint": "Innovayse.Hostpanel.Plugins.ResellerClub.Application.ResellerClubRegistrarPlugin",
   "sdkVersion": "1.0",
   "license": "Proprietary",
-  "minHostVersion": "0.4.0",
+  "minHostVersion": "0.7.1",
   "permissions": [],
   "documentationUrl": "https://github.com/innovayse/hostpanel-resellerclub#readme",
   "supportUrl": "https://github.com/innovayse/hostpanel-resellerclub/issues",
@@ -49,7 +49,7 @@
       "label": "setting.testMode",
       "type": "boolean",
       "required": false,
-      "default": "true",
+      "default": "false",
       "description": "setting.testMode.help"
     }
   ],
@@ -62,7 +62,7 @@
       "setting.apiUrl": "API address",
       "setting.apiUrl.help": "Leave empty to use ResellerClub's own address for the chosen mode. A saved address is used only when it is an https address on httpapi.com or test.httpapi.com; any other address makes the account unusable.",
       "setting.testMode": "Test mode",
-      "setting.testMode.help": "Sends every call to ResellerClub's test API, which uses its own reseller account and moves no money. Switch it off only with live credentials."
+      "setting.testMode.help": "Sends every call to ResellerClub's test API, which uses its own reseller account and moves no money. Switch it on only with test credentials."
     },
     "ru": {
       "setting.resellerId": "ID реселлера",
@@ -72,7 +72,7 @@
       "setting.apiUrl": "Адрес API",
       "setting.apiUrl.help": "Оставьте пустым, чтобы использовать адрес ResellerClub для выбранного режима. Сохранённый адрес используется, только если это https-адрес на httpapi.com или test.httpapi.com; любой другой адрес делает аккаунт непригодным.",
       "setting.testMode": "Тестовый режим",
-      "setting.testMode.help": "Отправляет все запросы в тестовый API ResellerClub, у которого свой аккаунт реселлера и который не списывает деньги. Отключайте только с боевыми ключами."
+      "setting.testMode.help": "Отправляет все запросы в тестовый API ResellerClub, у которого свой аккаунт реселлера и который не списывает деньги. Включайте только с тестовыми ключами."
     },
     "hy": {
       "setting.resellerId": "Վերավաճառողի ID",
@@ -82,7 +82,7 @@
       "setting.apiUrl": "API հասցե",
       "setting.apiUrl.help": "Թողեք դատարկ՝ ընտրված ռեժիմի համար ResellerClub-ի սեփական հասցեն օգտագործելու համար։ Պահված հասցեն օգտագործվում է միայն եթե այն https հասցե է httpapi.com կամ test.httpapi.com-ում, ցանկացած այլ հասցե հաշիվը դարձնում է անօգտագործելի։",
       "setting.testMode": "Թեստային ռեժիմ",
-      "setting.testMode.help": "Բոլոր հարցումները ուղարկում է ResellerClub-ի թեստային API, որն ունի իր վերավաճառողի հաշիվը և գումար չի գանձում։ Անջատեք միայն իրական բանալիներով։"
+      "setting.testMode.help": "Բոլոր հարցումները ուղարկում է ResellerClub-ի թեստային API, որն ունի իր վերավաճառողի հաշիվը և գումար չի գանձում։ Միացրեք միայն թեստային բանալիներով։"
     }
   }
 }

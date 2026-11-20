@@ -2,9 +2,8 @@ using System.Globalization;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Domain;
+using Innovayse.Hostpanel.Plugins.ResellerClub.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Configuration;
-using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Enums;
-using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Exceptions;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Json;
 
 namespace Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure;

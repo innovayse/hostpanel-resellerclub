@@ -12,15 +12,16 @@ deliberately, with a `CHANGELOG.md` entry.
 ```
 src/Innovayse.Hostpanel.Plugins.ResellerClub/
   plugin.json                  the manifest the host reads
-  Domain/                      pure rules and value types: domain names, phone numbers, contacts, DNS records, results
-    Enums/                     the enums, with explicit values
-  Application/                 the entry point (ResellerClubRegistrar) and the behaviour it orchestrates
+  Domain/                      pure rules and value types: domain names, phone numbers, contacts, DNS records, results,
+                               the typed faults of an unusable answer and the call paths
+    Enums/                     the enums, with explicit values, such as the faults
+  Application/                 the entry point (ResellerClubRegistrarPlugin, which composes and delegates) and the operation
+                               classes it delegates to (orders, domain settings, DNS, account), with what they share
     Interfaces/                ports: the calls the plugin makes to the registrar, as IResellerClubApi
   Infrastructure/              everything that touches the outside world: the API client, the sender, the mappers and readers
                                that turn the registrar's answers into Domain types, and the refusal sentences (vendor text is
                                read here and nowhere else)
-    Configuration/             the API address and credentials, call paths and field names
-    Enums/                     the enums of this layer, such as the typed faults of an unusable answer
+    Configuration/             the API address and credentials and the field names
     Json/                      the reading of the registrar's JSON
     Exceptions/                typed registrar failures
 tests/Innovayse.Hostpanel.Plugins.ResellerClub.Tests/   mirrors src/, plus Architecture/ and Support/

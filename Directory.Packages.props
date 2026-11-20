@@ -4,9 +4,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- The plugin contract, pinned to the 3.7.0 release (the HTTP helper and the secret mask), so a new SDK
+    <!-- The plugin contract, pinned to the 3.10.0 release (with the HTTP helper and the secret mask), so a new SDK
          release never changes this plugin by surprise. Move it deliberately, with a CHANGELOG entry. -->
-    <PackageVersion Include="Hostpanel.Sdk" Version="[3.7.0]" />
+    <PackageVersion Include="Hostpanel.Sdk" Version="[3.10.0]" />
     <PackageVersion Include="Microsoft.Extensions.Configuration" Version="8.0.0" />
 
     <!-- Test project only: the fake clock the call deadline tests drive. -->

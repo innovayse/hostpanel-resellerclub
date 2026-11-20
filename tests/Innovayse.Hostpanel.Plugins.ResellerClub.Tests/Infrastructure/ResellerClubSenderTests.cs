@@ -1,0 +1,215 @@
+using System.Net;
+using Hostpanel.Sdk.Plugins.Enums;
+using Innovayse.Hostpanel.Plugins.ResellerClub.Domain;
+using Innovayse.Hostpanel.Plugins.ResellerClub.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure;
+using Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure.Configuration;
+using Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Support;
+
+namespace Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Infrastructure;
+
+/// <summary>
+/// The sender: how one call goes out, and which answers are a reply, a refusal the plugin knows or a fault that leaves
+/// the outcome unknown.
+/// </summary>
+public sealed class ResellerClubSenderTests
+{
+    /// <summary>The one sentence the plugin knows as a refusal.</summary>
+    private const string KnownSentence = "Access Denied. You are not allowed to perform this action";
+
+    /// <summary>The call every test sends.</summary>
+    private static readonly ResellerClubCall Call = ResellerClubCall.To(
+        "domains/search.json",
+        ResellerClubCall.Field("domain-name", "example"));
+
+    /// <summary>Builds a sender over a handler.</summary>
+    /// <param name="handler">The handler that stands for the registrar.</param>
+    /// <returns>The sender.</returns>
+    private static ResellerClubSender SenderOver(HttpMessageHandler handler)
+    {
+        var endpoint = ResellerClubEndpoint.TryCreate(RegistrarHarness.Connection())
+            ?? throw new InvalidOperationException("The sample connection is usable.");
+        return new ResellerClubSender(
+            new HttpClient(handler),
+            endpoint,
+            new RecordingLogger<ResellerClubSender>(),
+            TimeProvider.System);
+    }
+
+    /// <summary>Builds a sender whose every answer is the same.</summary>
+    /// <param name="status">The HTTP status.</param>
+    /// <param name="body">The body.</param>
+    /// <returns>The sender.</returns>
+    private static ResellerClubSender SenderAnswering(HttpStatusCode status, string body)
+    {
+        return SenderOver(new StubHttpHandler(_ => FakeResellerClub.Reply(status, body)));
+    }
+
+    /// <summary>A call is a form post with the credentials in the body and none in the address.</summary>
+    [Fact]
+    public async Task SendAsync_Call_IsAFormPostWithTheCredentialsInTheBody()
+    {
+        HttpRequestMessage? sent = null;
+        string? body = null;
+        var handler = new StubHttpHandler(
+            async (request, _) =>
+            {
+                sent = request;
+                body = await request.Content!.ReadAsStringAsync();
+                return FakeResellerClub.Reply(HttpStatusCode.OK, """{"recsindb":"1"}""");
+            });
+
+        var result = await SenderOver(handler).SendAsync(Call, CancellationToken.None);
+
+        Assert.Equal(ResellerClubOutcome.Ok, result.Outcome);
+        Assert.Equal("1", result.Value.Root.Text("recsindb"));
+        Assert.Equal(HttpMethod.Post, sent!.Method);
+        Assert.EndsWith("domains/search.json", sent.RequestUri!.AbsolutePath, StringComparison.Ordinal);
+        Assert.Contains("auth-userid=" + FakeResellerClub.UserId, body, StringComparison.Ordinal);
+        Assert.Contains("api-key=", body, StringComparison.Ordinal);
+        Assert.Contains("domain-name=example", body, StringComparison.Ordinal);
+        Assert.DoesNotContain(FakeResellerClub.ApiKey, sent.RequestUri.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>An answer that rejects the credentials is a refusal as access denied, for 401 and 403 alike.</summary>
+    /// <param name="status">The HTTP status.</param>
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task SendAsync_RejectedCredentials_IsAccessDenied(HttpStatusCode status)
+    {
+        var result = await SenderAnswering(status, """{"status":"ERROR","message":"nope"}""")
+            .SendAsync(Call, CancellationToken.None);
+
+        Assert.Equal(ResellerClubOutcome.Refused, result.Outcome);
+        Assert.Equal(RegistrarRefusalReason.AccessDenied, result.Refusal);
+    }
+
+    /// <summary>The documented sentence is a refusal, also when the registrar sends it with HTTP 500.</summary>
+    /// <param name="status">The HTTP status.</param>
+    [Theory]
+    [InlineData(HttpStatusCode.OK)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    public async Task SendAsync_KnownSentence_IsARefusalWhateverTheStatus(HttpStatusCode status)
+    {
+        var body = $$"""{"status":"ERROR","message":"{{KnownSentence}}."}""";
+
+        var result = await SenderAnswering(status, body).SendAsync(Call, CancellationToken.None);
+
+        Assert.Equal(ResellerClubOutcome.Refused, result.Outcome);
+        Assert.Equal(RegistrarRefusalReason.AccessDenied, result.Refusal);
+    }
+
+    /// <summary>A sentence the plugin does not know is an unknown outcome, not a refusal.</summary>
+    [Fact]
+    public async Task SendAsync_UnknownSentence_ThrowsUnrecognisedError()
+    {
+        var sender = SenderAnswering(HttpStatusCode.OK, """{"status":"ERROR","message":"Something else"}""");
+
+        var failure = await Assert.ThrowsAsync<ResellerClubApiException>(
+            () => sender.SendAsync(Call, CancellationToken.None));
+
+        Assert.Equal(ResellerClubApiFault.UnrecognisedError, failure.Fault);
+        Assert.DoesNotContain("Something else", failure.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A server error without a sentence is an outage.</summary>
+    [Fact]
+    public async Task SendAsync_ServerErrorWithoutASentence_ThrowsServerError()
+    {
+        var sender = SenderAnswering(HttpStatusCode.BadGateway, "<html>Bad gateway</html>");
+
+        var failure = await Assert.ThrowsAsync<ResellerClubApiException>(
+            () => sender.SendAsync(Call, CancellationToken.None));
+
+        Assert.Equal(ResellerClubApiFault.ServerError, failure.Fault);
+        Assert.Equal(502, failure.HttpStatus);
+    }
+
+    /// <summary>A throttled call is a fault of its own, so the host retries it later.</summary>
+    [Fact]
+    public async Task SendAsync_TooManyRequests_ThrowsRateLimited()
+    {
+        var sender = SenderAnswering(HttpStatusCode.TooManyRequests, string.Empty);
+
+        var failure = await Assert.ThrowsAsync<ResellerClubApiException>(
+            () => sender.SendAsync(Call, CancellationToken.None));
+
+        Assert.Equal(ResellerClubApiFault.RateLimited, failure.Fault);
+    }
+
+    /// <summary>A body that is not JSON is a fault.</summary>
+    [Fact]
+    public async Task SendAsync_BodyThatIsNotJson_ThrowsNotJson()
+    {
+        var sender = SenderAnswering(HttpStatusCode.OK, "not json");
+
+        var failure = await Assert.ThrowsAsync<ResellerClubApiException>(
+            () => sender.SendAsync(Call, CancellationToken.None));
+
+        Assert.Equal(ResellerClubApiFault.NotJson, failure.Fault);
+    }
+
+    /// <summary>An unexpected status with a clean answer is a fault, never a success.</summary>
+    [Fact]
+    public async Task SendAsync_NotFoundStatusWithoutAnError_ThrowsUnexpectedStatus()
+    {
+        var sender = SenderAnswering(HttpStatusCode.NotFound, "{}");
+
+        var failure = await Assert.ThrowsAsync<ResellerClubApiException>(
+            () => sender.SendAsync(Call, CancellationToken.None));
+
+        Assert.Equal(ResellerClubApiFault.UnexpectedStatus, failure.Fault);
+    }
+
+    /// <summary>A connection that fails is a transport fault that keeps neither the address nor the original exception.</summary>
+    [Fact]
+    public async Task SendAsync_ConnectionFailure_ThrowsTransportWithoutTheInnerException()
+    {
+        var sender = SenderOver(
+            new StubHttpHandler(_ => throw new HttpRequestException("could not reach https://private.example/")));
+
+        var failure = await Assert.ThrowsAsync<ResellerClubApiException>(
+            () => sender.SendAsync(Call, CancellationToken.None));
+
+        Assert.Equal(ResellerClubApiFault.Transport, failure.Fault);
+        Assert.Null(failure.InnerException);
+        Assert.DoesNotContain("private.example", failure.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>An answer that ended at another address is refused before its body is read.</summary>
+    [Fact]
+    public async Task SendAsync_AnswerFromAnotherHost_ThrowsForeignHost()
+    {
+        var handler = new StubHttpHandler(
+            _ =>
+            {
+                var response = FakeResellerClub.Reply(HttpStatusCode.OK, "{}");
+                response.RequestMessage = new HttpRequestMessage(HttpMethod.Post, "https://elsewhere.example/api/x.json");
+                return response;
+            });
+
+        var failure = await Assert.ThrowsAsync<ResellerClubApiException>(
+            () => SenderOver(handler).SendAsync(Call, CancellationToken.None));
+
+        Assert.Equal(ResellerClubApiFault.ForeignHost, failure.Fault);
+    }
+
+    /// <summary>A cancellation the caller asked for stays a cancellation.</summary>
+    [Fact]
+    public async Task SendAsync_CancelledByTheCaller_StaysACancellation()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var handler = new StubHttpHandler(
+            async (_, token) =>
+            {
+                await Task.Delay(Timeout.Infinite, token);
+                return FakeResellerClub.Reply(HttpStatusCode.OK, "{}");
+            });
+        var pending = SenderOver(handler).SendAsync(Call, cancellation.Token);
+
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
+    }
+}

@@ -143,7 +143,10 @@ public interface IResellerClubApi
     /// <param name="contacts">The registrar's ids of the contacts, one per role.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Accepted, or the reason the registrar refused.</returns>
-    Task<ResellerClubResult> ReplaceContactsAsync(string orderId, ResellerClubContactIds contacts, CancellationToken ct);
+    Task<ResellerClubResult> ReplaceContactsAsync(
+        string orderId,
+        ResellerClubContactIds contacts,
+        CancellationToken ct);
 
     /// <summary>Reads the records of one type in the DNS zone of a domain.</summary>
     /// <param name="domainName">The fully qualified domain name.</param>

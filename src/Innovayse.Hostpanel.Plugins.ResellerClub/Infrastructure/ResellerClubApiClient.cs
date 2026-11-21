@@ -242,7 +242,7 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
         fields.AddRange(
             PurchaseFields(
                 registration.CustomerId,
-                registration.ContactId,
+                registration.Contacts,
                 registration.WhoisPrivacy,
                 registration.AutoRenew));
         var sent = await _sender.SendAsync(new ResellerClubCall(ResellerClubPaths.DomainRegister, fields), ct);
@@ -261,7 +261,7 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
             ResellerClubCall.Field(ResellerClubFields.DomainName, transfer.DomainName),
             ResellerClubCall.Field(ResellerClubFields.AuthCode, transfer.EppCode),
         };
-        fields.AddRange(PurchaseFields(transfer.CustomerId, transfer.ContactId, transfer.WhoisPrivacy, false));
+        fields.AddRange(PurchaseFields(transfer.CustomerId, transfer.Contacts, transfer.WhoisPrivacy, false));
         var sent = await _sender.SendAsync(new ResellerClubCall(ResellerClubPaths.DomainTransfer, fields), ct);
         return sent.Outcome == ResellerClubOutcome.Ok
             ? ResellerClubResult<string>.Ok(OrderIdOf(ResellerClubPaths.DomainTransfer, sent.Value))
@@ -344,17 +344,17 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
     }
 
     /// <inheritdoc/>
-    public Task<ResellerClubResult> ReplaceContactAsync(string orderId, string contactId, CancellationToken ct)
+    public Task<ResellerClubResult> ReplaceContactsAsync(
+        string orderId,
+        ResellerClubContactIds contacts,
+        CancellationToken ct)
     {
-        return CommandAsync(
-            ResellerClubCall.To(
-                ResellerClubPaths.DomainModifyContact,
-                ResellerClubCall.Field(ResellerClubFields.OrderId, orderId),
-                ResellerClubCall.Field(ResellerClubFields.RegistrantContactId, contactId),
-                ResellerClubCall.Field(ResellerClubFields.AdminContactId, contactId),
-                ResellerClubCall.Field(ResellerClubFields.TechContactId, contactId),
-                ResellerClubCall.Field(ResellerClubFields.BillingContactId, contactId)),
-            ct);
+        var fields = new List<KeyValuePair<string, string>>
+        {
+            ResellerClubCall.Field(ResellerClubFields.OrderId, orderId),
+        };
+        fields.AddRange(RoleContactFields(contacts));
+        return CommandAsync(new ResellerClubCall(ResellerClubPaths.DomainModifyContact, fields), ct);
     }
 
     /// <inheritdoc/>
@@ -489,25 +489,35 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
     /// the options.
     /// </summary>
     /// <param name="customerId">The registrar's id of the customer.</param>
-    /// <param name="contactId">The registrar's id of the contact used for every role.</param>
+    /// <param name="contacts">The registrar's ids of the contacts, one per role.</param>
     /// <param name="whoisPrivacy">Whether WHOIS privacy is included.</param>
     /// <param name="autoRenew">Whether the registrar renews the domain by itself.</param>
     /// <returns>The fields. The purchase is paid from the reseller's balance, so no invoice is left open.</returns>
     private static KeyValuePair<string, string>[] PurchaseFields(
         string customerId,
-        string contactId,
+        ResellerClubContactIds contacts,
         bool whoisPrivacy,
         bool autoRenew)
     {
         return [
             ResellerClubCall.Field(ResellerClubFields.CustomerId, customerId),
-            ResellerClubCall.Field(ResellerClubFields.RegistrantContactId, contactId),
-            ResellerClubCall.Field(ResellerClubFields.AdminContactId, contactId),
-            ResellerClubCall.Field(ResellerClubFields.TechContactId, contactId),
-            ResellerClubCall.Field(ResellerClubFields.BillingContactId, contactId),
+            .. RoleContactFields(contacts),
             ResellerClubCall.Field(ResellerClubFields.InvoiceOption, ResellerClubFields.NoInvoice),
             ResellerClubCall.Field(ResellerClubFields.PurchasePrivacy, Word(whoisPrivacy)),
             ResellerClubCall.Field(ResellerClubFields.AutoRenew, Word(autoRenew)),
+        ];
+    }
+
+    /// <summary>Writes the four contact roles of a domain as request fields.</summary>
+    /// <param name="contacts">The registrar's ids of the contacts, one per role.</param>
+    /// <returns>The registrant, administrative, technical and billing contact fields.</returns>
+    private static KeyValuePair<string, string>[] RoleContactFields(ResellerClubContactIds contacts)
+    {
+        return [
+            ResellerClubCall.Field(ResellerClubFields.RegistrantContactId, contacts.Registrant),
+            ResellerClubCall.Field(ResellerClubFields.AdminContactId, contacts.Administrative),
+            ResellerClubCall.Field(ResellerClubFields.TechContactId, contacts.Technical),
+            ResellerClubCall.Field(ResellerClubFields.BillingContactId, contacts.Billing),
         ];
     }
 

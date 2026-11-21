@@ -227,7 +227,7 @@ public sealed class ResellerClubContractTests
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
         Assert.Equal(contactsBefore + 1, Harness.Fake.ContactCount);
-        Assert.Equal(1, Harness.Fake.Count("domains/modify-contact.json"));
+        Assert.Equal(3, Harness.Fake.Count("domains/modify-contact.json"));
     }
 
     /// <summary>A repeated record addition adds the record once.</summary>

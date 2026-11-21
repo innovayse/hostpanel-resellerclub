@@ -51,13 +51,17 @@ internal sealed class ResellerClubOrderOperations
         var name = ResellerClubDomainName.TryParse(context.DomainName);
         if (name is null)
         {
-            return ValueResult<RegistrarAvailability, RegistrarRefusalReason>.Done(new RegistrarAvailability(false));
+            return AvailabilityDone(false, RegistrarAvailabilityReason.InvalidName);
         }
 
         var answer = await api.CheckAvailabilityAsync(name, ct);
-        return answer.Outcome == ResellerClubOutcome.Ok
-            ? ValueResult<RegistrarAvailability, RegistrarRefusalReason>.Done(new RegistrarAvailability(answer.Value))
-            : NotDone<RegistrarAvailability>(answer);
+        if (answer.Outcome != ResellerClubOutcome.Ok)
+        {
+            return NotDone<RegistrarAvailability>(answer);
+        }
+
+        // A name that is not free is registered, here or at another registrar: the API says no other reason.
+        return AvailabilityDone(answer.Value, answer.Value ? null : RegistrarAvailabilityReason.Registered);
     }
 
     /// <summary>Registers a domain, or answers with the order an earlier attempt placed.</summary>
@@ -96,7 +100,14 @@ internal sealed class ResellerClubOrderOperations
             return OrderRefused(RegistrarRefusalReason.Other);
         }
 
-        if (!ResellerClubContacts.IsComplete(context.Contact))
+        // The plugin sends no registry specific attributes, so an order that carries some is refused before a customer
+        // or a contact is stored or anything is bought, and never registered without them.
+        if (context.ExtendedAttributes.Count > 0)
+        {
+            return OrderRefused(RegistrarRefusalReason.Other);
+        }
+
+        if (!ResellerClubContacts.IsComplete(context.Contact, context.RoleContacts))
         {
             return OrderRefused(RegistrarRefusalReason.ContactInvalid);
         }
@@ -112,8 +123,12 @@ internal sealed class ResellerClubOrderOperations
             return NotDone<RegistrarOrder>(customer);
         }
 
-        // A repeat after a lost answer finds the contact the first attempt stored instead of storing another.
-        var contact = await api.EnsureContactAsync(customer.Value, context.Contact, ct);
+        var contact = await ResellerClubContactEnsurer.EnsureAsync(
+            api,
+            customer.Value,
+            context.Contact,
+            context.RoleContacts,
+            ct);
         if (contact.Outcome != ResellerClubOutcome.Ok)
         {
             return NotDone<RegistrarOrder>(contact);
@@ -182,7 +197,13 @@ internal sealed class ResellerClubOrderOperations
             return OrderRefused(RegistrarRefusalReason.EppCodeInvalid);
         }
 
-        if (!ResellerClubContacts.IsComplete(context.Contact))
+        // See the registration: attributes the plugin cannot send refuse the order before anything is stored or bought.
+        if (context.ExtendedAttributes.Count > 0)
+        {
+            return OrderRefused(RegistrarRefusalReason.Other);
+        }
+
+        if (!ResellerClubContacts.IsComplete(context.Contact, context.RoleContacts))
         {
             return OrderRefused(RegistrarRefusalReason.ContactInvalid);
         }
@@ -193,7 +214,12 @@ internal sealed class ResellerClubOrderOperations
             return NotDone<RegistrarOrder>(customer);
         }
 
-        var contact = await api.EnsureContactAsync(customer.Value, context.Contact, ct);
+        var contact = await ResellerClubContactEnsurer.EnsureAsync(
+            api,
+            customer.Value,
+            context.Contact,
+            context.RoleContacts,
+            ct);
         if (contact.Outcome != ResellerClubOutcome.Ok)
         {
             return NotDone<RegistrarOrder>(contact);
@@ -339,6 +365,18 @@ internal sealed class ResellerClubOrderOperations
         }
 
         return Applied(await api.CancelTransferAsync(inService.Value.OrderId, ct));
+    }
+
+    /// <summary>Answers an availability check.</summary>
+    /// <param name="isAvailable">Whether the registrar would accept a registration of the name.</param>
+    /// <param name="reason">Why the name cannot be registered, or <see langword="null"/> for a free name.</param>
+    /// <returns>The availability, as a success.</returns>
+    private static ValueResult<RegistrarAvailability, RegistrarRefusalReason> AvailabilityDone(
+        bool isAvailable,
+        RegistrarAvailabilityReason? reason)
+    {
+        return ValueResult<RegistrarAvailability, RegistrarRefusalReason>.Done(
+            new RegistrarAvailability(isAvailable) { Reason = reason });
     }
 
     /// <summary>

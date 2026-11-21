@@ -4,6 +4,20 @@ All notable changes to this plugin are documented in this file.
 
 ## [Unreleased]
 
+## [1.3.0]
+
+### Added
+
+- Role contacts. A registration, a transfer and a contact change now send the administrative, technical and billing contacts the host gives, each found or stored once for the customer. A role equal to the registrant shares its contact, and a role with no contact takes the registrant, so a plain order still stores one contact and uses its id four times. A role contact that cannot be stored is refused as `ContactInvalid` before anything is stored or bought.
+- The availability answer carries a reason: `Registered` for a name that is taken, here or at another registrar, and `InvalidName` for a text that is not a domain name.
+
+### Changed
+
+- A registration, a transfer or a contact change that carries extended attributes is refused as `Other` before a customer or a contact is stored or anything is bought, because the plugin does not send them. The plugin never carries such an order out without them. The `Agreement` of a registration is ignored.
+- A contact change is always sent. It replaces every role (a role with no contact takes the registrant) and only the registrant is read back from the order, so the plugin cannot tell whether the four roles already hold the wanted contacts; the vendor call is idempotent for the same contact ids. It is never answered as applied already.
+- `minHostVersion` is 0.8.0, the first host release that ships `Hostpanel.Sdk` 3.11.0. The manifest version and the project version are 1.3.0.
+- Child nameservers, domain restore, the domain list, name suggestions and the balance read are not offered yet. The README says why each one waits.
+
 ## [1.2.0]
 
 ### Changed

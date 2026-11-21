@@ -243,7 +243,7 @@ public sealed class ResellerClubApiClientTests
             false,
             ["ns1.example.test"],
             "1",
-            "2");
+            new ResellerClubContactIds("2", "2", "2", "2"));
 
         var failure = await Assert.ThrowsAsync<ResellerClubApiException>(
             () => client.RegisterAsync(registration, CancellationToken.None));

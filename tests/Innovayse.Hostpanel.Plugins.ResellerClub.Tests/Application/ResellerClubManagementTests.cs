@@ -201,12 +201,14 @@ public sealed class ResellerClubManagementTests
         Assert.Equal("Example Ltd", stored["company"]);
     }
 
-    /// <summary>The contact the registrar already holds is applied already, and no contact is stored.</summary>
+    /// <summary>
+    /// A change replaces every role and only the registrant can be read back, so even the contact the registrar holds
+    /// as the registrant is sent, and never answered as applied already.
+    /// </summary>
     [Fact]
-    public async Task SetContact_WithTheCurrentContact_IsAlreadyApplied()
+    public async Task SetContact_WithTheCurrentContact_IsStillSent()
     {
         var domain = Held();
-        var contacts = Harness.Fake.ContactCount;
 
         var result = await Harness.Plugin.SetContactAsync(
             new RegistrarContactContext(
@@ -215,8 +217,8 @@ public sealed class ResellerClubManagementTests
                 FakeResellerClub.SampleContact()),
             CancellationToken.None);
 
-        Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
-        Assert.Equal(contacts, Harness.Fake.ContactCount);
+        Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
+        Assert.Equal(1, Harness.Fake.Count("domains/modify-contact.json"));
     }
 
     /// <summary>A contact without a country code is refused before anything is sent.</summary>
@@ -624,4 +626,93 @@ public sealed class ResellerClubManagementTests
             FakeResellerClub.ApiKey,
             FakeResellerClub.UserId);
     }
+    /// <summary>
+    /// A contact change with role contacts points each role at its own stored contact, and the registrant at the
+    /// registrant's.
+    /// </summary>
+    [Fact]
+    public async Task SetContact_WithRoleContacts_SendsAnIdPerRole()
+    {
+        var domain = Held();
+        var billing = FakeResellerClub.SampleContact() with { FirstName = "Grace", Email = "billing@example.test" };
+        var context = new RegistrarContactContext(
+            RegistrarHarness.Connection(),
+            RegistrarHarness.Domain(domain),
+            FakeResellerClub.SampleContact()) with
+        {
+            RoleContacts = new RegistrarRoleContacts(null, null, billing),
+        };
+
+        var result = await Harness.Plugin.SetContactAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
+        var sent = Harness.Fake.Requests.Single(request => request.Path == "domains/modify-contact.json");
+        Assert.Equal(domain.ContactId, sent.Field("reg-contact-id"));
+        Assert.Equal(domain.ContactId, sent.Field("admin-contact-id"));
+        Assert.Equal(domain.ContactId, sent.Field("tech-contact-id"));
+        Assert.NotEqual(domain.ContactId, sent.Field("billing-contact-id"));
+    }
+
+    /// <summary>
+    /// A contact change that names role contacts is sent even when the registrant already matches, because the roles
+    /// cannot be read back.
+    /// </summary>
+    [Fact]
+    public async Task SetContact_WithRoleContactsAndTheCurrentRegistrant_IsStillSent()
+    {
+        var domain = Held();
+        var technical = FakeResellerClub.SampleContact() with { FirstName = "Grace", Email = "tech@example.test" };
+        var context = new RegistrarContactContext(
+            RegistrarHarness.Connection(),
+            RegistrarHarness.Domain(domain),
+            FakeResellerClub.SampleContact()) with
+        {
+            RoleContacts = new RegistrarRoleContacts(null, technical, null),
+        };
+
+        var result = await Harness.Plugin.SetContactAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
+        Assert.Equal(1, Harness.Fake.Count("domains/modify-contact.json"));
+    }
+
+    /// <summary>A role contact that cannot be stored is refused before anything is sent.</summary>
+    [Fact]
+    public async Task SetContact_WithAnIncompleteRoleContact_IsRefused()
+    {
+        var domain = Held();
+        var broken = FakeResellerClub.SampleContact() with { Country = "United States" };
+        var context = new RegistrarContactContext(
+            RegistrarHarness.Connection(),
+            RegistrarHarness.Domain(domain),
+            FakeResellerClub.SampleContact()) with
+        {
+            RoleContacts = new RegistrarRoleContacts(broken, null, null),
+        };
+
+        var result = await Harness.Plugin.SetContactAsync(context, CancellationToken.None);
+
+        Assert.Equal(RegistrarRefusalReason.ContactInvalid, result.Reason);
+        Assert.Empty(Harness.Fake.Requests);
+    }
+
+    /// <summary>A contact change with registry specific attributes is refused before a request is sent.</summary>
+    [Fact]
+    public async Task SetContact_WithExtendedAttributes_IsRefused()
+    {
+        var domain = Held();
+        var context = new RegistrarContactContext(
+            RegistrarHarness.Connection(),
+            RegistrarHarness.Domain(domain),
+            FakeResellerClub.SampleContact()) with
+        {
+            ExtendedAttributes = new Dictionary<string, string> { ["purpose"] = "P1" },
+        };
+
+        var result = await Harness.Plugin.SetContactAsync(context, CancellationToken.None);
+
+        Assert.Equal(RegistrarRefusalReason.Other, result.Reason);
+        Assert.Empty(Harness.Fake.Requests);
+    }
+
 }

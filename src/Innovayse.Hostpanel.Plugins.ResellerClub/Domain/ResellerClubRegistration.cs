@@ -9,9 +9,7 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Domain;
 /// <param name="AutoRenew"><see langword="true"/> to let the registrar renew the domain by itself.</param>
 /// <param name="Nameservers">The nameservers to delegate to, in order; never empty.</param>
 /// <param name="CustomerId">The registrar's id of the customer that owns the domain.</param>
-/// <param name="ContactId">
-/// The registrar's id of the contact used for the registrant, administrative, technical and billing roles.
-/// </param>
+/// <param name="Contacts">The registrar's ids of the contacts used for the four roles.</param>
 public sealed record ResellerClubRegistration(
     string DomainName,
     int Years,
@@ -19,4 +17,4 @@ public sealed record ResellerClubRegistration(
     bool AutoRenew,
     IReadOnlyList<string> Nameservers,
     string CustomerId,
-    string ContactId);
+    ResellerClubContactIds Contacts);

@@ -9,7 +9,7 @@ sell and manage domains through one ResellerClub reseller account. It is an exte
 references only the published `Hostpanel.Sdk` package.
 
 - Plugin id: `resellerclub`, type `Registrar`, manifest version 2, capability `registrarOperations`.
-- SDK: `Hostpanel.Sdk` **3.10.0** (3.6.0 was the first release with the registrar contract; 3.7.0 adds `PluginHttp` and `SecretMask`), pinned in `Directory.Packages.props`. The plugin uses nothing that is new after 3.7.0; `minHostVersion` is 0.7.1, the first host release built on 3.10.0.
+- SDK: `Hostpanel.Sdk` **3.11.0** (3.6.0 was the first release with the registrar contract; 3.7.0 adds `PluginHttp` and `SecretMask`), pinned in `Directory.Packages.props`. The code uses nothing that is new after 3.7.0. The manifest adds `connectionRole` to the settings, a 3.11.0 manifest member that older hosts ignore, so `minHostVersion` stays at 0.7.1, the first host release built on 3.10.0.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
@@ -143,8 +143,9 @@ handles both possibilities and does not claim to know which one the vendor does:
 ResellerClub only accepts calls from addresses on the API IP whitelist of the reseller account: add the address of the server
 that runs Hostpanel, or every call is refused.
 
-The host owns the mapping from these settings to the `RegistrarConnection` the plugin receives; the plugin only reads the
-connection.
+The host builds the `RegistrarConnection` from the saved settings by the `connectionRole` each setting declares in
+`plugin.json` (SDK 3.11.0): `reseller_id` is the `accountName`, `api_key` the `apiKey`, `api_url` the `apiUrl` and
+`test_mode` the `testMode`. The plugin only reads the connection.
 
 ## Install
 

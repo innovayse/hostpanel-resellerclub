@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "resellerclub",
   "name": "ResellerClub",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "Innovayse",
   "description": "Domain registrar plugin for a ResellerClub reseller account: availability, registration, transfer in, renewal, nameservers, contacts, DNS records, registrar lock, WHOIS privacy and automatic renewal.",
   "type": "Registrar",
@@ -25,6 +25,7 @@
   "settings": [
     {
       "key": "reseller_id",
+      "connectionRole": "accountName",
       "label": "setting.resellerId",
       "type": "text",
       "required": true,
@@ -32,6 +33,7 @@
     },
     {
       "key": "api_key",
+      "connectionRole": "apiKey",
       "label": "setting.apiKey",
       "type": "secret",
       "required": true,
@@ -39,6 +41,7 @@
     },
     {
       "key": "api_url",
+      "connectionRole": "apiUrl",
       "label": "setting.apiUrl",
       "type": "url",
       "required": false,
@@ -46,6 +49,7 @@
     },
     {
       "key": "test_mode",
+      "connectionRole": "testMode",
       "label": "setting.testMode",
       "type": "boolean",
       "required": false,

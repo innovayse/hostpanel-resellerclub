@@ -105,4 +105,5 @@ public sealed class ResellerClubContactsTests
         Assert.False(ResellerClubContacts.IsComplete(contact, new RegistrarRoleContacts(null, broken, null)));
         Assert.False(ResellerClubContacts.IsComplete(contact, new RegistrarRoleContacts(null, null, broken)));
         Assert.False(ResellerClubContacts.IsComplete(broken, RegistrarRoleContacts.None));
+    }
 }

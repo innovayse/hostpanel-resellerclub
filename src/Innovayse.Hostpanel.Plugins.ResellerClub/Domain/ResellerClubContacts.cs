@@ -43,6 +43,21 @@ public static class ResellerClubContacts
             && ResellerClubPhone.TryParse(contact.Phone) is not null;
     }
 
+    /// <summary>
+    /// Tells whether the registrant and every role contact the host sent can be sent to the registrar. A role the host
+    /// sent no contact for falls back to the registrant, so it needs no check of its own.
+    /// </summary>
+    /// <param name="registrant">The registrant contact.</param>
+    /// <param name="roles">The administrative, technical and billing contacts the host sent.</param>
+    /// <returns><see langword="true"/> when every contact is complete.</returns>
+    public static bool IsComplete(RegistrarContact registrant, RegistrarRoleContacts roles)
+    {
+        return IsComplete(registrant)
+            && (roles.Admin is null || IsComplete(roles.Admin))
+            && (roles.Technical is null || IsComplete(roles.Technical))
+            && (roles.Billing is null || IsComplete(roles.Billing));
+    }
+
     /// <summary>Writes the name of a contact the way ResellerClub holds it: one field.</summary>
     /// <param name="contact">The contact.</param>
     /// <returns>The first and the last name, separated by a space.</returns>

@@ -11,7 +11,9 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure;
 internal static class ResellerClubContactMapper
 {
     /// <summary>Writes a contact as the fields ResellerClub takes when it stores a contact or a customer.</summary>
-    /// <param name="contact">A contact that passed <see cref="ResellerClubContacts.IsComplete"/>.</param>
+    /// <param name="contact">
+    /// A contact that passed <see cref="ResellerClubContacts.IsComplete(RegistrarContact)"/>.
+    /// </param>
     /// <returns>The fields, holding personal data.</returns>
     /// <exception cref="ArgumentException">The phone number is not in registry form.</exception>
     public static List<KeyValuePair<string, string>> ToFields(RegistrarContact contact)

@@ -189,4 +189,14 @@ public sealed class PluginManifestTests
         Assert.InRange(width, 1, 8000);
         Assert.InRange(height, 1, 8000);
     }
+    /// <summary>
+    /// The plugin reads the role contacts, the extended attributes and answers the availability reason, which only a
+    /// host built on SDK 3.11.0 sends or reads, so the manifest asks for at least that host release.
+    /// </summary>
+    [Fact]
+    public void Manifest_RequiresTheHostReleaseThatSendsRoleContacts()
+    {
+        Assert.Equal("0.8.0", Load().MinHostVersion);
+    }
+
 }

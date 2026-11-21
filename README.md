@@ -9,7 +9,7 @@ sell and manage domains through one ResellerClub reseller account. It is an exte
 references only the published `Hostpanel.Sdk` package.
 
 - Plugin id: `resellerclub`, type `Registrar`, manifest version 2, capability `registrarOperations`.
-- SDK: `Hostpanel.Sdk` **3.11.0** (3.6.0 was the first release with the registrar contract; 3.7.0 adds `PluginHttp` and `SecretMask`), pinned in `Directory.Packages.props`. The code uses nothing that is new after 3.7.0. The manifest adds `connectionRole` to the settings, a 3.11.0 manifest member that older hosts ignore, so `minHostVersion` stays at 0.7.1, the first host release built on 3.10.0.
+- SDK: `Hostpanel.Sdk` **3.11.0** (3.6.0 was the first release with the registrar contract; 3.7.0 adds `PluginHttp` and `SecretMask`), pinned in `Directory.Packages.props`. The manifest adds `connectionRole` to the settings. The code reads the role contacts and the extended attributes that SDK 3.11.0 adds to a registration, a transfer and a contact change, and answers an availability reason, so `minHostVersion` is 0.8.0, the first host release that ships `Hostpanel.Sdk` 3.11.0.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
@@ -21,16 +21,16 @@ a lost answer ends in the same state.
 
 | Host operation | What the plugin does |
 |---|---|
-| `CheckAvailabilityAsync` | Availability of the name. How the registrar words a top level domain it does not sell is not known, so that case throws. |
-| `RegisterAsync` | Finds the domain among the account's orders first (found: `AlreadyApplied` with the same order id). Otherwise finds or creates the customer of the registrant's e-mail address, finds the contact the customer already holds with the same details or stores it, and registers, paid from the reseller balance (`NoInvoice`). Without nameservers the customer's default ones are used. |
-| `TransferAsync` | Same lookup, then starts the transfer with the authorization code. The order answers `RequiresPolling` until the registrar finishes it. |
+| `CheckAvailabilityAsync` | Availability of the name. A name the registrar reports as registered, here or at another registrar, answers the reason `Registered`, and a text that is not a domain name answers `InvalidName`. A free name has no reason. How the registrar words a top level domain it does not sell is not known, so that case throws. |
+| `RegisterAsync` | Finds the domain among the account's orders first (found: `AlreadyApplied` with the same order id). Otherwise finds or creates the customer of the registrant's e-mail address, finds the contact the customer already holds with the same details or stores it, and registers, paid from the reseller balance (`NoInvoice`). The administrative, technical and billing roles take the contacts the host sent, each found or stored once (a role equal to the registrant shares its contact), and a role with no contact takes the registrant. Without nameservers the customer's default ones are used. A registration that carries extended attributes is refused as `Other` before anything is stored or bought, see "Known limitations". |
+| `TransferAsync` | Same lookup and the same role contacts and refusal of extended attributes, then starts the transfer with the authorization code. The order answers `RequiresPolling` until the registrar finishes it. |
 | `RenewAsync` | Reads the registrar's expiry. When it is already at or past the host's expiry plus the years the answer is `AlreadyApplied`. Otherwise the registrar's own expiry is sent as `exp-date`, which the registrar checks, together with the order's own automatic renewal setting as `auto-renew` (the call [requires it](https://manage.resellerclub.com/kb/answer/746), and the order's value leaves the setting as it was; an order that does not report it throws a `StateNotReported` fault). The expiry is read again to prove it moved (`RenewalNotVisible` fault when it did not). |
 | `CheckDomainActiveAsync` | Reads the order: `Active` finishes it, `InActive` keeps it pending (`RequiresPolling`). The other statuses the [details answer](https://manage.resellerclub.com/kb/answer/1755) documents are explicit, see "Order statuses" below; a status that is not documented throws. |
 | `SetNameserversAsync` | Compares with the current list (case and a trailing dot ignored) and changes only when different. |
 | `SetAutoRenewAsync`, `SetWhoisPrivacyAsync`, `SetRegistrarLockAsync` | Read the state, change only when different. A state the registrar does not report throws. |
 | `InitiateOutgoingTransferAsync` | Unlocks the domain (the same call as switching the lock off). |
 | `GetEppCodeAsync` | Reads the authorization code. A domain the account holds for which the registrar reveals no code is an unknown state and throws; `NotSupported` is for a registrar that never reveals one. |
-| `GetContactAsync`, `SetContactAsync` | Reads the registrant; a change finds or stores the contact and points the four roles at it, unless the domain already holds the same details. |
+| `GetContactAsync`, `SetContactAsync` | Reads the registrant; a change finds or stores the contacts and points the four roles at them. It is always sent and never answered as applied already: a change replaces every role (a role with no contact takes the registrant) and only the registrant is read back from the order, so the plugin cannot tell whether the roles already hold the wanted contacts. The vendor call is idempotent for the same contact ids. |
 | `GetDnsRecordsAsync`, `AddDnsRecordAsync`, `UpdateDnsRecordAsync`, `DeleteDnsRecordAsync` | A, AAAA, CNAME, MX, TXT and NS records, found by type, host and value. An update of the time to live or the priority alone is made in place with the registrar's `update-<type>-record` call ([documented](https://manage.resellerclub.com/kb/answer/1098)) and is skipped when the record already has them. Any other update adds the new record before it removes the old one, so a lost answer leaves a state the retry can finish. |
 | `TestConnectionAsync` | Counts the account's domains with a page of 10 rows, the fewest the [order search](https://manage.resellerclub.com/kb/answer/771) accepts (it takes 10 to 500), and reads the total (`recsindb`) as the number of domains. Never throws for an unreachable registrar. |
 | `CancelTransferAsync` | Cancels an incoming transfer that still awaits approval with `domains/cancel-transfer.json` ([documented](https://manage.resellerclub.com/kb/answer/759)). A domain the registrar has finished is no transfer to cancel and is refused with `TransferNotAllowed` without a call. A repeat is `AlreadyApplied` when the order is still listed as `Deleted` or `Archived`, see "Cancelling a transfer" below. |
@@ -83,9 +83,8 @@ handles both possibilities and does not claim to know which one the vendor does:
     forwarding rather than answer something made up. This is a choice, not a missing API.
 - **SRV records** are refused (`DnsRecordInvalid`): the host's record has a priority but no weight or port.
 - **Not done in this release, and why.**
-  - Needs the SDK (tracked in innovayse/hostpanel-sdk#95): child nameservers, domain restore, a single sign on link
-    (`customers/generate-login-token.json`), an availability answer with a reason, a domain state read and list, a
-    registrar balance read, hosting, e-mail and SSL products, and a shared domain name type. The duplicate domain name
+  - Needs the SDK (tracked in innovayse/hostpanel-sdk#95): a single sign on link
+    (`customers/generate-login-token.json`), a domain state read, hosting, e-mail and SSL products, and a shared domain name type. The duplicate domain name
     parser (`Domain/ResellerClubDomainName.cs`) stays until the SDK has the shared one.
   - Needs behaviour only a test account shows: `domains/purchase-privacy.json` (the details answer has no member that
     says whether the privacy service was ever bought, so a call could not tell "switch on" from "buy"), `dns/activate.json`
@@ -96,6 +95,7 @@ handles both possibilities and does not claim to know which one the vendor does:
     knowledge base page that quotes the sentences needs a login, and the sentences are not published elsewhere, so they
     still throw (see "Failure rules"). Add each whole sentence to `ResellerClubRefusals` with its test once the sandbox
     shows it.
+  - SDK 3.11.0 interfaces left out until their answers are confirmed: child nameservers (the order's current list of child nameservers cannot be read, so a repeat could not be told from a new request), domain restore (a restore is charged, takes days at the vendor and shows no documented in progress state, so a repeat could be charged twice), the domain list (the member names of the expiry and the status in a search row are not confirmed), name suggestions and the balance read (the documented balance call is for a sub reseller, not for the account itself). DNSSEC and CAA records are not offered because no call is documented.
   - The license stays as the owner set it.
 - The plugin does no money arithmetic: prices and balances are the registrar's.
 
@@ -282,7 +282,9 @@ is written once, in `Infrastructure/Configuration/ResellerClubPaths.cs` and `Res
 
 ## Known limitations
 
-- **Contact roles.** The plugin points the registrant, administrative, technical and billing roles at one stored contact. For
+- **Extended attributes are refused.** SDK 3.11.0 lets the host send the registry specific attributes of a top level domain (`ExtendedAttributes`) with a registration, a transfer and a contact change. The plugin does not send them, because the vendor's per top level domain attributes are not confirmed. An order or a contact change that carries any is therefore refused as `Other` before a customer or a contact is stored or anything is bought, and never carried out without them. The SDK has no more specific refusal reason. The `Agreement` of a registration is ignored, because the plugin knows of no field for it in the registration call.
+- **Role contacts are not read back.** The details answer is read for the registrant only. A contact change is always sent, and a repeat of it is answered as done again instead of as applied already.
+- **Contact roles.** The plugin points the registrant, administrative, technical and billing roles at the contacts the host sent, or at one stored contact when it sent none. For
   some top level domains the [registration call](https://manage.resellerclub.com/kb/answer/752) wants `-1` instead of a contact
   for a role: administrative for `.EU`, `.RU`, `.UK`; technical for `.EU`, `.FR`, `.RU`, `.UK`; billing for `.BERLIN`, `.CA`,
   `.EU`, `.FR`, `.NL`, `.NZ`, `.RU`, `.UK`, `.LONDON`. The plugin does not send `-1`, so a registration of these top level

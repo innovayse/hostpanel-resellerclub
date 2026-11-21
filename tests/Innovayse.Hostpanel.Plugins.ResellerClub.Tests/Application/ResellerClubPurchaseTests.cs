@@ -590,4 +590,165 @@ public sealed class ResellerClubPurchaseTests
         Assert.Equal("10", sent.Field("no-of-records"));
         Assert.Equal(12, result.AccountCount);
     }
+    /// <summary>A registration with an administrative contact stores a second contact and sends its own id.</summary>
+    [Fact]
+    public async Task Register_WithAnAdministrativeContact_StoresASecondContactAndSendsItsId()
+    {
+        var admin = FakeResellerClub.SampleContact() with { FirstName = "Grace", Email = "admin@example.test" };
+        var context = RegistrarHarness.Register() with { RoleContacts = new RegistrarRoleContacts(admin, null, null) };
+
+        var result = await Harness.Plugin.RegisterAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
+        Assert.Equal(2, Harness.Fake.ContactCount);
+        var sent = Harness.Fake.Requests.Single(request => request.Path == RegisterPath);
+        Assert.NotEqual(sent.Field("reg-contact-id"), sent.Field("admin-contact-id"));
+        Assert.Equal(sent.Field("reg-contact-id"), sent.Field("tech-contact-id"));
+        Assert.Equal(sent.Field("reg-contact-id"), sent.Field("billing-contact-id"));
+    }
+
+    /// <summary>A registration without role contacts stores one contact and uses its id for every role.</summary>
+    [Fact]
+    public async Task Register_WithoutRoleContacts_UsesOneContactForEveryRole()
+    {
+        await Harness.Plugin.RegisterAsync(RegistrarHarness.Register(), CancellationToken.None);
+
+        Assert.Equal(1, Harness.Fake.ContactCount);
+        var sent = Harness.Fake.Requests.Single(request => request.Path == RegisterPath);
+        var id = sent.Field("reg-contact-id");
+        Assert.NotNull(id);
+        Assert.Equal(id, sent.Field("admin-contact-id"));
+        Assert.Equal(id, sent.Field("tech-contact-id"));
+        Assert.Equal(id, sent.Field("billing-contact-id"));
+    }
+
+    /// <summary>A role contact equal to the registrant shares its stored contact.</summary>
+    [Fact]
+    public async Task Register_WithARoleContactEqualToTheRegistrant_StoresOneContact()
+    {
+        var context = RegistrarHarness.Register() with
+        {
+            RoleContacts = new RegistrarRoleContacts(null, FakeResellerClub.SampleContact(), null),
+        };
+
+        await Harness.Plugin.RegisterAsync(context, CancellationToken.None);
+
+        Assert.Equal(1, Harness.Fake.ContactCount);
+    }
+
+    /// <summary>A role contact that cannot be stored refuses the registration before anything is stored.</summary>
+    [Fact]
+    public async Task Register_WithAnIncompleteRoleContact_IsRefusedBeforeAnythingIsStored()
+    {
+        var broken = FakeResellerClub.SampleContact() with { Country = "United States" };
+        var context = RegistrarHarness.Register() with { RoleContacts = new RegistrarRoleContacts(null, broken, null) };
+
+        var result = await Harness.Plugin.RegisterAsync(context, CancellationToken.None);
+
+        Assert.Equal(RegistrarRefusalReason.ContactInvalid, result.Reason);
+        Assert.Equal(0, Harness.Fake.CustomerCount);
+        Assert.Equal(0, Harness.Fake.ContactCount);
+        Assert.Equal(0, Harness.Fake.RegisterCalls);
+    }
+
+    /// <summary>
+    /// A registration that carries registry specific attributes is refused, because the plugin cannot send them, and
+    /// nothing is stored or bought.
+    /// </summary>
+    [Fact]
+    public async Task Register_WithExtendedAttributes_IsRefusedAndNothingIsBought()
+    {
+        var context = RegistrarHarness.Register() with
+        {
+            ExtendedAttributes = new Dictionary<string, string> { ["purpose"] = "P1" },
+        };
+
+        var result = await Harness.Plugin.RegisterAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
+        Assert.Equal(RegistrarRefusalReason.Other, result.Reason);
+        Assert.Equal(0, Harness.Fake.CustomerCount);
+        Assert.Equal(0, Harness.Fake.ContactCount);
+        Assert.Equal(0, Harness.Fake.RegisterCalls);
+    }
+
+    /// <summary>A transfer with a technical contact sends that contact's own id for the technical role only.</summary>
+    [Fact]
+    public async Task Transfer_WithATechnicalContact_SendsItsOwnId()
+    {
+        Harness.Fake.AddExternalDomain("moved.example.test", "Sample-Auth-9001");
+        var technical = FakeResellerClub.SampleContact() with { FirstName = "Grace", Email = "tech@example.test" };
+        var context = new RegistrarTransferContext(
+            RegistrarHarness.Connection(),
+            "moved.example.test",
+            "Sample-Auth-9001",
+            false,
+            FakeResellerClub.SampleContact()) with
+        {
+            RoleContacts = new RegistrarRoleContacts(null, technical, null),
+        };
+
+        var result = await Harness.Plugin.TransferAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
+        Assert.Equal(2, Harness.Fake.ContactCount);
+        var sent = Harness.Fake.Requests.Single(request => request.Path == "domains/transfer.json");
+        Assert.NotEqual(sent.Field("reg-contact-id"), sent.Field("tech-contact-id"));
+        Assert.Equal(sent.Field("reg-contact-id"), sent.Field("admin-contact-id"));
+        Assert.Equal(sent.Field("reg-contact-id"), sent.Field("billing-contact-id"));
+    }
+
+    /// <summary>A transfer that carries registry specific attributes is refused and nothing is bought.</summary>
+    [Fact]
+    public async Task Transfer_WithExtendedAttributes_IsRefusedAndNothingIsBought()
+    {
+        Harness.Fake.AddExternalDomain("moved.example.test", "Sample-Auth-9001");
+        var context = new RegistrarTransferContext(
+            RegistrarHarness.Connection(),
+            "moved.example.test",
+            "Sample-Auth-9001",
+            false,
+            FakeResellerClub.SampleContact()) with
+        {
+            ExtendedAttributes = new Dictionary<string, string> { ["purpose"] = "P1" },
+        };
+
+        var result = await Harness.Plugin.TransferAsync(context, CancellationToken.None);
+
+        Assert.Equal(RegistrarRefusalReason.Other, result.Reason);
+        Assert.Equal(0, Harness.Fake.CustomerCount);
+        Assert.Equal(0, Harness.Fake.TransferCalls);
+    }
+
+    /// <summary>
+    /// The availability check says why a name cannot be registered: a taken name is registered, a name that is not a
+    /// domain name is invalid, and a free name has no reason.
+    /// </summary>
+    [Fact]
+    public async Task CheckAvailability_SaysWhyANameIsNotAvailable()
+    {
+        Harness.Fake.TakenElsewhere.Add("taken.example.test");
+        Harness.Fake.AddDomain("ours.example.test", FakeResellerClub.Now.AddYears(1));
+        var connection = RegistrarHarness.Connection();
+
+        var free = await Harness.Plugin.CheckAvailabilityAsync(
+            new RegistrarAvailabilityContext(connection, "free.example.test"),
+            CancellationToken.None);
+        var elsewhere = await Harness.Plugin.CheckAvailabilityAsync(
+            new RegistrarAvailabilityContext(connection, "taken.example.test"),
+            CancellationToken.None);
+        var ours = await Harness.Plugin.CheckAvailabilityAsync(
+            new RegistrarAvailabilityContext(connection, "ours.example.test"),
+            CancellationToken.None);
+        var invalid = await Harness.Plugin.CheckAvailabilityAsync(
+            new RegistrarAvailabilityContext(connection, "not a name"),
+            CancellationToken.None);
+
+        Assert.Null(free.Value?.Reason);
+        Assert.Equal(RegistrarAvailabilityReason.Registered, elsewhere.Value?.Reason);
+        Assert.Equal(RegistrarAvailabilityReason.Registered, ours.Value?.Reason);
+        Assert.Equal(RegistrarAvailabilityReason.InvalidName, invalid.Value?.Reason);
+        Assert.False(invalid.Value?.IsAvailable);
+    }
+
 }

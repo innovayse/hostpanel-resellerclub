@@ -137,13 +137,16 @@ public interface IResellerClubApi
     Task<ResellerClubResult> SetAutoRenewAsync(string orderId, bool enabled, CancellationToken ct);
 
     /// <summary>
-    /// Points the registrant, administrative, technical and billing roles of a domain at one stored contact.
+    /// Points the registrant, administrative, technical and billing roles of a domain at stored contacts.
     /// </summary>
     /// <param name="orderId">The registrar's order id.</param>
-    /// <param name="contactId">The registrar's id of the contact.</param>
+    /// <param name="contacts">The registrar's ids of the contacts, one per role.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Accepted, or the reason the registrar refused.</returns>
-    Task<ResellerClubResult> ReplaceContactAsync(string orderId, string contactId, CancellationToken ct);
+    Task<ResellerClubResult> ReplaceContactsAsync(
+        string orderId,
+        ResellerClubContactIds contacts,
+        CancellationToken ct);
 
     /// <summary>Reads the records of one type in the DNS zone of a domain.</summary>
     /// <param name="domainName">The fully qualified domain name.</param>

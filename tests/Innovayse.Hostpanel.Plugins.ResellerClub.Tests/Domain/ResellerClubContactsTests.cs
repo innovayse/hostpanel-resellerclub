@@ -1,3 +1,4 @@
+using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Domain;
 using Innovayse.Hostpanel.Plugins.ResellerClub.Tests.Support;
 
@@ -89,5 +90,20 @@ public sealed class ResellerClubContactsTests
     public void FullName_JoinsTheFirstAndLastName()
     {
         Assert.Equal("Ada Sample", ResellerClubContacts.FullName(FakeResellerClub.SampleContact()));
+    }
+
+    /// <summary>A role contact is checked like the registrant, and a role with no contact needs no check.</summary>
+    [Fact]
+    public void IsComplete_WithRoleContacts_ChecksEveryContactTheHostSent()
+    {
+        var contact = FakeResellerClub.SampleContact();
+        var broken = contact with { Country = "USA" };
+
+        Assert.True(ResellerClubContacts.IsComplete(contact, RegistrarRoleContacts.None));
+        Assert.True(ResellerClubContacts.IsComplete(contact, new RegistrarRoleContacts(contact, null, contact)));
+        Assert.False(ResellerClubContacts.IsComplete(contact, new RegistrarRoleContacts(broken, null, null)));
+        Assert.False(ResellerClubContacts.IsComplete(contact, new RegistrarRoleContacts(null, broken, null)));
+        Assert.False(ResellerClubContacts.IsComplete(contact, new RegistrarRoleContacts(null, null, broken)));
+        Assert.False(ResellerClubContacts.IsComplete(broken, RegistrarRoleContacts.None));
     }
 }

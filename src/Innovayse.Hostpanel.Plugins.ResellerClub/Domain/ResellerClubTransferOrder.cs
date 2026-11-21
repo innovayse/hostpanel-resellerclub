@@ -11,15 +11,13 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Domain;
 /// <param name="EppCode">The authorization code from the current registrar. Secret.</param>
 /// <param name="WhoisPrivacy"><see langword="true"/> to hide the registrant in the public record.</param>
 /// <param name="CustomerId">The registrar's id of the customer that will own the domain.</param>
-/// <param name="ContactId">
-/// The registrar's id of the contact used for the registrant, administrative, technical and billing roles.
-/// </param>
+/// <param name="Contacts">The registrar's ids of the contacts used for the four roles.</param>
 public sealed record ResellerClubTransferOrder(
     string DomainName,
     string EppCode,
     bool WhoisPrivacy,
     string CustomerId,
-    string ContactId)
+    ResellerClubContactIds Contacts)
 {
     /// <summary>
     /// Prints the record without its secret member, so the generated <c>ToString</c> never reveals it.
@@ -32,7 +30,7 @@ public sealed record ResellerClubTransferOrder(
         builder.Append(", EppCode = ").Append(SecretMask.Text);
         builder.Append(", WhoisPrivacy = ").Append(WhoisPrivacy);
         builder.Append(", CustomerId = ").Append(CustomerId);
-        builder.Append(", ContactId = ").Append(ContactId);
+        builder.Append(", Contacts = ").Append(Contacts);
         return true;
     }
 }

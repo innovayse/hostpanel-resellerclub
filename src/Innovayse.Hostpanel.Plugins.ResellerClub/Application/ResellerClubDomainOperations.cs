@@ -159,15 +159,22 @@ internal sealed class ResellerClubDomainOperations
     /// <summary>Replaces the registrant contact of a domain.</summary>
     /// <param name="context">The account, the domain and the contact.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Done, already that contact, nothing found, or a refusal.</returns>
+    /// <returns>Done, nothing found, or a refusal. A change is never answered as already applied.</returns>
     /// <exception cref="ResellerClubApiException">The registrar did not report the customer of the order.</exception>
     public async Task<OperationResult<RegistrarRefusalReason>> SetContactAsync(
         RegistrarContactContext context,
         CancellationToken ct)
     {
-        if (!ResellerClubContacts.IsComplete(context.Contact))
+        if (!ResellerClubContacts.IsComplete(context.Contact, context.RoleContacts))
         {
             return ChangeAnswer.Refused(RegistrarRefusalReason.ContactInvalid);
+        }
+
+        // The plugin sends no registry specific attributes, so a change that carries some is refused before a contact
+        // is stored, never applied without them.
+        if (context.ExtendedAttributes.Count > 0)
+        {
+            return ChangeAnswer.Refused(RegistrarRefusalReason.Other);
         }
 
         return await _loader.ChangeDomainAsync(
@@ -175,19 +182,22 @@ internal sealed class ResellerClubDomainOperations
             context.Domain,
             async (api, domain) =>
             {
-                if (domain.Registrant is { } current && ResellerClubContacts.AreSame(current, context.Contact))
-                {
-                    return ChangeAnswer.AlreadyDone();
-                }
-
+                // A contact change replaces every role (an empty role takes the registrant), and the order is read back
+                // for its registrant only, so the plugin cannot tell whether the four roles already hold the wanted
+                // contacts. It always sends the change: the vendor call is idempotent for the same contact ids.
                 var customerId = domain.CustomerId ?? throw NotReported();
-                var contact = await api.EnsureContactAsync(customerId, context.Contact, ct);
-                if (contact.Outcome != ResellerClubOutcome.Ok)
+                var contacts = await ResellerClubContactEnsurer.EnsureAsync(
+                    api,
+                    customerId,
+                    context.Contact,
+                    context.RoleContacts,
+                    ct);
+                if (contacts.Outcome != ResellerClubOutcome.Ok)
                 {
-                    return NotDone(contact);
+                    return NotDone(contacts);
                 }
 
-                return Applied(await api.ReplaceContactAsync(domain.OrderId, contact.Value, ct));
+                return Applied(await api.ReplaceContactsAsync(domain.OrderId, contacts.Value, ct));
             },
             ct);
     }

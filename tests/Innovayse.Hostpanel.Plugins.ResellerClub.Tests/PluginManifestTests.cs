@@ -165,7 +165,8 @@ public sealed class PluginManifestTests
 
     /// <summary>
     /// The manifest names a PNG icon inside the package and a hex colour for the fallback block, and the icon file
-    /// ships and is a real PNG of a sensible size.
+    /// ships and is the brand's official app icon: a real PNG (by its signature) that is square and at least 32
+    /// pixels a side, so it stays readable at small sizes and on dark backgrounds.
     /// </summary>
     [Fact]
     public void Manifest_IconIsAPngInsideThePackage()
@@ -186,9 +187,10 @@ public sealed class PluginManifestTests
         // The IHDR chunk follows the signature: width and height are big endian 32 bit numbers at offsets 16 and 20.
         var width = (bytes[16] << 24) | (bytes[17] << 16) | (bytes[18] << 8) | bytes[19];
         var height = (bytes[20] << 24) | (bytes[21] << 16) | (bytes[22] << 8) | bytes[23];
-        Assert.InRange(width, 1, 8000);
-        Assert.InRange(height, 1, 8000);
+        Assert.Equal(width, height);
+        Assert.InRange(width, 32, 8000);
     }
+
     /// <summary>
     /// The plugin reads the role contacts, the extended attributes and answers the availability reason, which only a
     /// host built on SDK 3.11.0 sends or reads, so the manifest asks for at least that host release.

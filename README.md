@@ -182,7 +182,7 @@ src/Innovayse.Hostpanel.Plugins.ResellerClub/
   Infrastructure/    ResellerClubApiClient and the sender, mappers and readers, the refusal sentences, Configuration/ (paths,
                      fields, endpoint), Json/
   plugin.json        the manifest shipped in the package
-  assets/icon.png    the plugin icon named by "icon" in plugin.json (the official logo, a 360 by 80 PNG)
+  assets/icon.png    the plugin icon named by "icon" in plugin.json (the official square app icon, a 512 by 512 PNG)
 screenshots/         the cover and the screenshots the marketplace shows (WebP, 1600 by 1000), shipped in the package
 design/              the editable SVG sources of every image in screenshots/ (not packaged)
 tests/Innovayse.Hostpanel.Plugins.ResellerClub.Tests/   mirrors src/, plus Architecture/ and Support/
@@ -202,11 +202,11 @@ assembly, `plugin.json`, `CHANGELOG.md`, `assets/icon.png` and the `screenshots/
 
 ## Brand assets
 
-The ResellerClub logo is the official one from ResellerClub's own website
-(`https://www.resellerclub.com/wp-content/uploads/2026/07/resellerclub-logo-2.png`, a 360 by 80 PNG), used unaltered (colours
-and shape) as the plugin icon `assets/icon.png` and in the cover and screenshots in `screenshots/` (their sources are in
-`design/`). It is a trademark of its owner. It identifies the service this plugin connects to and implies no endorsement; the
-plugin is not made, endorsed or sponsored by ResellerClub. The vendor publishes the logo only as a raster image and no vector
+The plugin icon `assets/icon.png` is the official ResellerClub favicon (the dark pixel mark from ResellerClub's own website),
+unaltered apart from being centred on a white rounded-square tile so that it stays visible on dark backgrounds. The cover and
+screenshots in `screenshots/` (their sources are in `design/`) show the official ResellerClub logo
+(`https://www.resellerclub.com/wp-content/uploads/2026/07/resellerclub-logo-2.png`, a 360 by 80 PNG) unaltered. It is a trademark of its owner. It identifies the service this plugin connects to and implies no endorsement; the
+plugin is not made, endorsed or sponsored by ResellerClub. The vendor publishes its marks only as raster images and no vector
 file, so the icon is a PNG and is never traced or redrawn.
 
 ## Assumptions to verify in the sandbox

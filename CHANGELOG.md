@@ -8,7 +8,7 @@ All notable changes to this plugin are documented in this file.
 
 ### Fixed
 
-- `minHostVersion` is now 0.9.0, the first host release that ships `Hostpanel.Sdk` 3.11.0. The marketplace refused 1.3.1 because 0.8.0 is lower than that, so an older host would have been offered a package it cannot load.
+- `minHostVersion` is now 0.10.0, the first host release that ships `Hostpanel.Sdk` 3.11.0 or newer. The marketplace refused 1.3.1 because 0.8.0 is lower than that, so an older host would have been offered a package it cannot load.
 
 ## [1.3.1]
 

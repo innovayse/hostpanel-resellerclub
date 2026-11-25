@@ -13,7 +13,7 @@
   "entryPoint": "Innovayse.Hostpanel.Plugins.ResellerClub.Application.ResellerClubRegistrarPlugin",
   "sdkVersion": "1.0",
   "license": "Proprietary",
-  "minHostVersion": "0.9.0",
+  "minHostVersion": "0.10.0",
   "permissions": [],
   "documentationUrl": "https://github.com/innovayse/hostpanel-resellerclub#readme",
   "supportUrl": "https://github.com/innovayse/hostpanel-resellerclub/issues",

@@ -9,7 +9,7 @@ sell and manage domains through one ResellerClub reseller account. It is an exte
 references only the published `Hostpanel.Sdk` package.
 
 - Plugin id: `resellerclub`, type `Registrar`, manifest version 2, capability `registrarOperations`.
-- SDK: `Hostpanel.Sdk` **3.11.0** (3.6.0 was the first release with the registrar contract; 3.7.0 adds `PluginHttp` and `SecretMask`), pinned in `Directory.Packages.props`. The manifest adds `connectionRole` to the settings. The code reads the role contacts and the extended attributes that SDK 3.11.0 adds to a registration, a transfer and a contact change, and answers an availability reason, so `minHostVersion` is 0.8.0, the first host release that ships `Hostpanel.Sdk` 3.11.0.
+- SDK: `Hostpanel.Sdk` **3.11.0** (3.6.0 was the first release with the registrar contract; 3.7.0 adds `PluginHttp` and `SecretMask`), pinned in `Directory.Packages.props`. The manifest adds `connectionRole` to the settings. The code reads the role contacts and the extended attributes that SDK 3.11.0 adds to a registration, a transfer and a contact change, and answers an availability reason, so `minHostVersion` is 0.10.0, the first host release that ships `Hostpanel.Sdk` 3.11.0.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 

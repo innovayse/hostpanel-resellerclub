@@ -84,6 +84,18 @@ internal sealed class ResellerClubEndpoint
         return new Uri(BaseAddress, path);
     }
 
+    /// <summary>Builds the address of a read: the path with the signed fields as its query string.</summary>
+    /// <param name="path">The path of the call, relative to the API address.</param>
+    /// <param name="fields">The fields of the call, without the credentials.</param>
+    /// <returns>The absolute address. It holds the credentials, so it must never be logged or shown.</returns>
+    public Uri ReadAddressOf(string path, IEnumerable<KeyValuePair<string, string>> fields)
+    {
+        var query = string.Join(
+            '&',
+            Sign(fields).Select(field => $"{Uri.EscapeDataString(field.Key)}={Uri.EscapeDataString(field.Value)}"));
+        return new UriBuilder(AddressOf(path)) { Query = query }.Uri;
+    }
+
     /// <summary>Adds the credentials to the fields of a call.</summary>
     /// <param name="fields">The fields of the call.</param>
     /// <returns>The credentials first, then the fields; the list is a form body, so it holds secrets.</returns>

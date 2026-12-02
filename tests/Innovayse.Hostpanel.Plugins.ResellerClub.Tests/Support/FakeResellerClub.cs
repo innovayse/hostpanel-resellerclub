@@ -199,7 +199,9 @@ internal sealed class FakeResellerClub : HttpMessageHandler
         CancellationToken cancellationToken)
     {
         var address = request.RequestUri ?? throw new InvalidOperationException("The request has no address.");
-        var body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
+        var body = request.Method == HttpMethod.Get
+            ? address.Query
+            : request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
         var parsed = HttpUtility.ParseQueryString(body);
         var fields = new Dictionary<string, string[]>(StringComparer.Ordinal);
         foreach (var key in parsed.AllKeys.OfType<string>())

@@ -51,7 +51,7 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
     public async Task<ResellerClubResult<int>> CountDomainsAsync(CancellationToken ct)
     {
         var sent = await _sender.SendAsync(
-            ResellerClubCall.To(ResellerClubPaths.DomainSearch, Page(CountProbeSize, FirstPage)),
+            ResellerClubCall.Read(ResellerClubPaths.DomainSearch, Page(CountProbeSize, FirstPage)),
             ct);
         if (sent.Outcome != ResellerClubOutcome.Ok)
         {
@@ -71,7 +71,7 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
         ResellerClubDomainName name,
         CancellationToken ct)
     {
-        var call = ResellerClubCall.To(
+        var call = ResellerClubCall.Read(
             ResellerClubPaths.DomainAvailable,
             ResellerClubCall.Field(ResellerClubFields.DomainName, name.Label),
             ResellerClubCall.Field(ResellerClubFields.Tlds, name.Tld));
@@ -126,7 +126,7 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
     /// <inheritdoc/>
     public async Task<ResellerClubResult<ResellerClubDomain>> GetDomainAsync(string orderId, CancellationToken ct)
     {
-        var call = ResellerClubCall.To(
+        var call = ResellerClubCall.Read(
             ResellerClubPaths.DomainDetails,
             ResellerClubCall.Field(ResellerClubFields.OrderId, orderId),
             ResellerClubCall.Field(ResellerClubFields.Options, ResellerClubFields.OptionsAll));
@@ -208,7 +208,7 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
         string customerId,
         CancellationToken ct)
     {
-        var call = ResellerClubCall.To(
+        var call = ResellerClubCall.Read(
             ResellerClubPaths.CustomerDefaultNameservers,
             ResellerClubCall.Field(ResellerClubFields.CustomerId, customerId));
         var sent = await _sender.SendAsync(call, ct);
@@ -416,19 +416,19 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
     /// <inheritdoc/>
     public async Task<ResellerClubResult<IReadOnlyList<RegistrarTldPricing>>> GetTldPricingAsync(CancellationToken ct)
     {
-        var reseller = await _sender.SendAsync(ResellerClubCall.To(ResellerClubPaths.ResellerDetails), ct);
+        var reseller = await _sender.SendAsync(ResellerClubCall.Read(ResellerClubPaths.ResellerDetails), ct);
         if (reseller.Outcome != ResellerClubOutcome.Ok)
         {
             return ResellerClubResult<IReadOnlyList<RegistrarTldPricing>>.Unfinished(reseller);
         }
 
-        var products = await _sender.SendAsync(ResellerClubCall.To(ResellerClubPaths.ProductDetails), ct);
+        var products = await _sender.SendAsync(ResellerClubCall.Read(ResellerClubPaths.ProductDetails), ct);
         if (products.Outcome != ResellerClubOutcome.Ok)
         {
             return ResellerClubResult<IReadOnlyList<RegistrarTldPricing>>.Unfinished(products);
         }
 
-        var costs = await _sender.SendAsync(ResellerClubCall.To(ResellerClubPaths.ResellerCostPrice), ct);
+        var costs = await _sender.SendAsync(ResellerClubCall.Read(ResellerClubPaths.ResellerCostPrice), ct);
         if (costs.Outcome != ResellerClubOutcome.Ok)
         {
             return ResellerClubResult<IReadOnlyList<RegistrarTldPricing>>.Unfinished(costs);
@@ -604,7 +604,7 @@ internal sealed class ResellerClubApiClient : IResellerClubApi
         {
             var fields = new List<KeyValuePair<string, string>>(filters);
             fields.AddRange(Page(PageSize, page));
-            var sent = await _sender.SendAsync(new ResellerClubCall(path, fields), ct);
+            var sent = await _sender.SendAsync(new ResellerClubCall(path, fields, true), ct);
             if (sent.Outcome != ResellerClubOutcome.Ok)
             {
                 return ResellerClubResult<IReadOnlyList<ResellerClubJsonObject>>.Unfinished(sent);

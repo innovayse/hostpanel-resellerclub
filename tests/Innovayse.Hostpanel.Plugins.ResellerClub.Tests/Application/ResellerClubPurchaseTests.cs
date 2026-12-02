@@ -38,19 +38,31 @@ public sealed class ResellerClubPurchaseTests
         Assert.True(held.Privacy);
     }
 
-    /// <summary>The credentials travel in the form body of every call and never in an address.</summary>
+    /// <summary>
+    /// A write carries the credentials in its form body and never in an address; a read is a GET, as the documented
+    /// HTTP API requires (https://manage.resellerclub.com/kb/answer/753), and carries them in its query string.
+    /// </summary>
     [Fact]
-    public async Task Register_SendsTheCredentialsInTheBodyOnly()
+    public async Task Register_SendsWritesAsPostsAndReadsAsGets()
     {
         await Harness.Plugin.RegisterAsync(RegistrarHarness.Register(), CancellationToken.None);
 
         Assert.NotEmpty(Harness.Fake.Requests);
+        Assert.Contains(Harness.Fake.Requests, request => request.Method == HttpMethod.Get);
+        Assert.Contains(Harness.Fake.Requests, request => request.Method == HttpMethod.Post);
         Assert.All(Harness.Fake.Requests, request =>
         {
-            Assert.Equal(HttpMethod.Post, request.Method);
             Assert.Equal(FakeResellerClub.ApiKey, request.Field("api-key"));
             Assert.Equal(FakeResellerClub.UserId, request.Field("auth-userid"));
-            Assert.Equal(string.Empty, request.Address.Query);
+            if (request.Method == HttpMethod.Post)
+            {
+                Assert.Equal(string.Empty, request.Address.Query);
+            }
+            else
+            {
+                Assert.Equal(HttpMethod.Get, request.Method);
+                Assert.Contains("api-key=", request.Address.Query, StringComparison.Ordinal);
+            }
         });
     }
 

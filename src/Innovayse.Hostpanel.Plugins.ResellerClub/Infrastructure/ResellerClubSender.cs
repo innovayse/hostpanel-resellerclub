@@ -13,8 +13,10 @@ namespace Innovayse.Hostpanel.Plugins.ResellerClub.Infrastructure;
 
 /// <summary>
 /// Sends one call to ResellerClub over the client the host's transport provides and decides what the answer means: the
-/// reply, a refusal the plugin recognises, or a failure it cannot interpret. Every call is a form POST, so the
-/// credentials never sit in an address. A call has a deadline that runs on the injected clock, the answer must come
+/// reply, a refusal the plugin recognises, or a failure it cannot interpret. A write is a form POST, so its
+/// credentials never sit in an address. A read is a GET, as the documented API requires, so its address holds the
+/// credentials: that address is passed to the HTTP stack and nowhere else, and no log line, exception or result
+/// repeats it. A call has a deadline that runs on the injected clock, the answer must come
 /// from the ResellerClub address the call was built for and is read within a byte limit, all through
 /// <see cref="PluginHttp"/>. It logs the path and the HTTP status and nothing the
 /// registrar said.
@@ -84,9 +86,7 @@ internal sealed class ResellerClubSender
         var status = ResellerClubApiException.NoHttpStatus;
         try
         {
-            using var message = new HttpRequestMessage(HttpMethod.Post, _endpoint.AddressOf(call.Path));
-            message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(JsonMediaType));
-            message.Content = new FormUrlEncodedContent(_endpoint.Sign(call.Fields));
+            using var message = Build(call);
 
             // Only the headers are awaited here, so the address and the length are judged before any body is read.
             using var response = await _plugin.SendAsync(_http, message, CallTimeout, ct);
@@ -111,6 +111,31 @@ internal sealed class ResellerClubSender
         {
             throw Failed(failure, call, status);
         }
+    }
+
+    /// <summary>
+    /// Builds the request of a call: a read is a GET with the signed fields in the query string, a write a POST with
+    /// them in the form body.
+    /// </summary>
+    /// <param name="call">The call.</param>
+    /// <returns>The request. Its address holds the credentials when the call is a read.</returns>
+    private HttpRequestMessage Build(ResellerClubCall call)
+    {
+        HttpRequestMessage message;
+        if (call.IsRead)
+        {
+            message = new HttpRequestMessage(HttpMethod.Get, _endpoint.ReadAddressOf(call.Path, call.Fields));
+        }
+        else
+        {
+            message = new HttpRequestMessage(HttpMethod.Post, _endpoint.AddressOf(call.Path))
+            {
+                Content = new FormUrlEncodedContent(_endpoint.Sign(call.Fields)),
+            };
+        }
+
+        message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(JsonMediaType));
+        return message;
     }
 
     /// <summary>

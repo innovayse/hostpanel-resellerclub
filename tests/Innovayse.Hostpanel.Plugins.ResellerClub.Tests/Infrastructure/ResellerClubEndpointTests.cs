@@ -103,4 +103,23 @@ public sealed class ResellerClubEndpointTests
             FakeResellerClub.ApiKey,
             FakeResellerClub.UserId);
     }
+
+    /// <summary>A read address carries the signed fields in an escaped query string and keeps the API path.</summary>
+    [Fact]
+    public void ReadAddressOf_PutsTheSignedFieldsInTheQueryString()
+    {
+        var endpoint = ResellerClubEndpoint.TryCreate(RegistrarHarness.Connection());
+        Assert.NotNull(endpoint);
+
+        var address = endpoint.ReadAddressOf(
+            "domains/search.json",
+            [new KeyValuePair<string, string>("domain-name", "a b&c=d.test")]);
+
+        Assert.Equal("/api/domains/search.json", address.AbsolutePath);
+        var query = System.Web.HttpUtility.ParseQueryString(address.Query);
+        Assert.Equal(FakeResellerClub.UserId, query["auth-userid"]);
+        Assert.Equal(FakeResellerClub.ApiKey, query["api-key"]);
+        Assert.Equal("a b&c=d.test", query["domain-name"]);
+        Assert.Equal(3, query.Count);
+    }
 }

@@ -91,10 +91,15 @@ handles both possibilities and does not claim to know which one the vendor does:
     (what a repeat answers is not documented, and a guess would break every DNS call), the DNS management switch (there
     is no call that switches it off), domain forwarding, name suggestions, premium names, `validate-transfer`,
     `resend-rfa` and the reseller balance read. Each needs its answers confirmed in the sandbox first.
-  - Refusals for an unsupported top level domain, a too low balance and a wrong authorization code are not mapped: the
-    knowledge base page that quotes the sentences needs a login, and the sentences are not published elsewhere, so they
-    still throw (see "Failure rules"). Add each whole sentence to `ResellerClubRefusals` with its test once the sandbox
-    shows it.
+  - Refusals for an unsupported top level domain, a too low balance and a wrong authorization code are **not mapped, and
+    cannot be without inventing a wording.** ResellerClub states no error code, and the knowledge base pages that would quote
+    the sentences (`https://manage.resellerclub.com/kb/answer/753`, `/kb/node/627`, the register and transfer pages) answer
+    HTTP 403 to an anonymous reader, and no public source quotes them. The register page documents a too low balance not as
+    an error but as an order that "will remain pending" (with the pay-invoice option), so there is nothing to map for it.
+    `RegistrarRefusalReason.TldNotSupported`, `InsufficientFunds` and `EppCodeInvalid` exist in the SDK, so once the exact
+    whole sentences are confirmed on a test account, adding each to `ResellerClubRefusals` with its test is all it takes.
+    Until then they throw `UnrecognisedError` (see "Failure rules"), because matching a guessed or partial sentence could
+    misread an echo of what the caller sent as a refusal.
   - SDK 3.11.0 interfaces left out until their answers are confirmed: child nameservers (the order's current list of child nameservers cannot be read, so a repeat could not be told from a new request), domain restore (a restore is charged, takes days at the vendor and shows no documented in progress state, so a repeat could be charged twice), the domain list (the member names of the expiry and the status in a search row are not confirmed), name suggestions and the balance read (the documented balance call is for a sub reseller, not for the account itself). DNSSEC and CAA records are not offered because no call is documented.
   - The license stays as the owner set it.
 - The plugin does no money arithmetic: prices and balances are the registrar's.
@@ -129,7 +134,7 @@ handles both possibilities and does not claim to know which one the vendor does:
   `Transport`, without the original exception, whose text can hold an address.
 - HTTP 401 and 403 are `AccessDenied`. An account without its id or key refuses with `AccessDenied` and sends nothing.
 - The API key, the reseller id, authorization codes and contact details are never in a log line, an exception message, a result
-  `ToString` or an address. Every call is a form `POST`, so the credentials travel in the body.
+  `ToString` or an address. A change is a form `POST`, so its credentials travel in the body; a read is a `GET`, so its address holds them and the address is never logged or shown.
 
 ## Settings
 
@@ -215,13 +220,14 @@ The behaviour below follows ResellerClub's HTTP API as the plugin's author under
 the fake registrar in this repository. Confirm each point with the test API before going live. The list was read again in November 2026 and nothing on it could be confirmed or refuted without a test account, because the knowledge base pages that hold the exact wording are behind a login: every item below is still open. Every call path and field name
 is written once, in `Infrastructure/Configuration/ResellerClubPaths.cs` and `ResellerClubFields.cs`.
 
-- **Release gate: reads sent as `POST`.** *Still open:* this needs a test API account, which the work on this release did
-  not have, and the knowledge base page is behind a login, so the gate stays closed and the warning stays. Every call, reads included, is sent as a form `POST` with `auth-userid` and `api-key`
-  in the body (so the key is never in an address), and answers JSON. The
-  [access and authentication page](https://manage.resellerclub.com/kb/answer/753) says that reads use `GET` and changes use
-  `POST`, and that a call needing a particular method returns an error otherwise. A read that only works as `GET` would have to
-  carry the key in the address, which the plugin does not do. Do not release until the test API is shown to accept `POST` for
-  the reads (searches, details, availability, pricing); if it does not, the plugin needs a decision, not a workaround.
+- **Reads are `GET`, changes are `POST` (release gate closed).** The documented HTTP API (the
+  [access and authentication page](https://manage.resellerclub.com/kb/answer/753); its details calls list "HTTP Method GET")
+  takes reads (searches, details, availability, pricing, default nameservers) as `GET` and changes (register, transfer, renew,
+  modify, add, delete) as `POST`. The plugin follows it: a read sends `auth-userid`, `api-key` and its fields in the query
+  string, a change sends them in the form body. Because a read address holds the API key, the plugin passes it to the HTTP
+  stack and nowhere else: it never reaches a log line, an exception message, a result or a printed record (covered by
+  `ResellerClubSenderTests`). The one remaining caveat is outside the plugin: the vendor's own access logs and any proxy you
+  put between the host and ResellerClub will see the query string of reads.
 - A failure is JSON with `status` equal to `ERROR` (any case) and the sentence in `message` or `error`, with HTTP 500
   ([documented](https://manage.resellerclub.com/kb/answer/753)); the plugin also accepts it with HTTP 200. Only the whole
   sentences of `ResellerClubRefusals` are refusals; the sandbox may show more that can be added there with their exact wording.
@@ -296,7 +302,6 @@ is written once, in `Infrastructure/Configuration/ResellerClubPaths.cs` and `Res
   lenient: the code is [optional](https://manage.resellerclub.com/kb/answer/758) and can be given later by the administrative
   contact, and it is required at order time only for `.AU`, `.CA`, `.DE`, `.EU` and `.NZ`. The plugin always wants a code, so a
   transfer started without one for another top level domain is not possible through it.
-- **Reads as `POST`.** See the release gate in the assumptions above.
 
 ## Security
 

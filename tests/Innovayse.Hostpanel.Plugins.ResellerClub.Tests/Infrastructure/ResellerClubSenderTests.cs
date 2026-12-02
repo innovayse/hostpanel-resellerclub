@@ -45,9 +45,9 @@ public sealed class ResellerClubSenderTests
         return SenderOver(new StubHttpHandler(_ => FakeResellerClub.Reply(status, body)));
     }
 
-    /// <summary>A call is a form post with the credentials in the body and none in the address.</summary>
+    /// <summary>A write is a form post with the credentials in the body and none in the address.</summary>
     [Fact]
-    public async Task SendAsync_Call_IsAFormPostWithTheCredentialsInTheBody()
+    public async Task SendAsync_Write_IsAFormPostWithTheCredentialsInTheBody()
     {
         HttpRequestMessage? sent = null;
         string? body = null;
@@ -69,6 +69,89 @@ public sealed class ResellerClubSenderTests
         Assert.Contains("api-key=", body, StringComparison.Ordinal);
         Assert.Contains("domain-name=example", body, StringComparison.Ordinal);
         Assert.DoesNotContain(FakeResellerClub.ApiKey, sent.RequestUri.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A read is a GET with the credentials and the fields in the query string and no body, as the documented HTTP API
+    /// takes it (https://manage.resellerclub.com/kb/answer/753; the details calls list "HTTP Method GET").
+    /// </summary>
+    [Fact]
+    public async Task SendAsync_Read_IsAGetWithTheFieldsInTheQueryString()
+    {
+        HttpRequestMessage? sent = null;
+        var handler = new StubHttpHandler(
+            request =>
+            {
+                sent = request;
+                return FakeResellerClub.Reply(HttpStatusCode.OK, """{"recsindb":"1"}""");
+            });
+        var read = ResellerClubCall.Read("domains/search.json", ResellerClubCall.Field("domain-name", "a b&c.example"));
+
+        var result = await SenderOver(handler).SendAsync(read, CancellationToken.None);
+
+        Assert.Equal(ResellerClubOutcome.Ok, result.Outcome);
+        Assert.Equal(HttpMethod.Get, sent!.Method);
+        Assert.Null(sent.Content);
+        var query = System.Web.HttpUtility.ParseQueryString(sent.RequestUri!.Query);
+        Assert.Equal(FakeResellerClub.UserId, query["auth-userid"]);
+        Assert.Equal(FakeResellerClub.ApiKey, query["api-key"]);
+        Assert.Equal("a b&c.example", query["domain-name"]);
+    }
+
+    /// <summary>
+    /// Whatever a read ends in, the address that holds the credentials reaches no log line, no exception message and no
+    /// refusal: not a refusal, not a rejected key, not a throttle, not a server error, not a lost connection that
+    /// quotes the address, and not an answer that is not JSON.
+    /// </summary>
+    /// <param name="scenario">Which ending to provoke.</param>
+    /// <returns>A task that completes when the check passed.</returns>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    public async Task SendAsync_Read_NeverPutsTheAddressInALogOrAnException(int scenario)
+    {
+        var handler = new StubHttpHandler(
+            request => scenario switch
+            {
+                0 => FakeResellerClub.Reply(HttpStatusCode.InternalServerError, FakeResellerClub.Failure(KnownSentence)),
+                1 => FakeResellerClub.Reply(HttpStatusCode.Unauthorized, FakeResellerClub.Failure("Authentication failed")),
+                2 => FakeResellerClub.Reply(HttpStatusCode.TooManyRequests, "{}"),
+                3 => FakeResellerClub.Reply(HttpStatusCode.InternalServerError, "<html>down</html>"),
+                4 => throw new HttpRequestException("connect failed to " + request.RequestUri),
+                _ => FakeResellerClub.Reply(HttpStatusCode.OK, "not json"),
+            });
+        var logger = new RecordingLogger<ResellerClubSender>();
+        var endpoint = ResellerClubEndpoint.TryCreate(RegistrarHarness.Connection())
+            ?? throw new InvalidOperationException("The sample connection is usable.");
+        var sender = new ResellerClubSender(new HttpClient(handler), endpoint, logger, TimeProvider.System);
+        var read = ResellerClubCall.Read("domains/search.json", ResellerClubCall.Field("domain-name", "example"));
+        var shown = new List<string>();
+
+        try
+        {
+            var result = await sender.SendAsync(read, CancellationToken.None);
+            shown.Add(result.ToString() ?? string.Empty);
+            shown.Add(result.Outcome.ToString());
+        }
+        catch (ResellerClubApiException failure)
+        {
+            shown.Add(failure.ToString());
+            Assert.Null(failure.InnerException);
+        }
+
+        shown.AddRange(logger.Lines);
+        Assert.All(
+            shown,
+            text =>
+            {
+                Assert.DoesNotContain(FakeResellerClub.ApiKey, text, StringComparison.Ordinal);
+                Assert.DoesNotContain("api-key", text, StringComparison.Ordinal);
+                Assert.DoesNotContain("https://", text, StringComparison.Ordinal);
+            });
     }
 
     /// <summary>An answer that rejects the credentials is a refusal as access denied, for 401 and 403 alike.</summary>

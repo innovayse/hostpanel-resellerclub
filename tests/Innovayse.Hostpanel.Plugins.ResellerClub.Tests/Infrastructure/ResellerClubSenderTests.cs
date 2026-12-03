@@ -183,17 +183,28 @@ public sealed class ResellerClubSenderTests
         Assert.Equal(RegistrarRefusalReason.AccessDenied, result.Refusal);
     }
 
-    /// <summary>A sentence the plugin does not know is an unknown outcome, not a refusal.</summary>
-    [Fact]
-    public async Task SendAsync_UnknownSentence_ThrowsUnrecognisedError()
+    /// <summary>
+    /// An error reply with a sentence the plugin does not know is a refusal with
+    /// <see cref="RegistrarRefusalReason.Other"/> whatever the status, and the sentence is not logged.
+    /// </summary>
+    /// <param name="status">The HTTP status of the answer.</param>
+    [Theory]
+    [InlineData(HttpStatusCode.OK)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    public async Task SendAsync_UnknownSentence_IsRefusedAsOther(HttpStatusCode status)
     {
-        var sender = SenderAnswering(HttpStatusCode.OK, """{"status":"ERROR","message":"Something else"}""");
+        var logger = new RecordingLogger<ResellerClubSender>();
+        var endpoint = ResellerClubEndpoint.TryCreate(RegistrarHarness.Connection())
+            ?? throw new InvalidOperationException("The sample connection is usable.");
+        var handler = new StubHttpHandler(
+            _ => FakeResellerClub.Reply(status, """{"status":"ERROR","message":"Something else"}"""));
+        var sender = new ResellerClubSender(new HttpClient(handler), endpoint, logger, TimeProvider.System);
 
-        var failure = await Assert.ThrowsAsync<ResellerClubApiException>(
-            () => sender.SendAsync(Call, CancellationToken.None));
+        var result = await sender.SendAsync(Call, CancellationToken.None);
 
-        Assert.Equal(ResellerClubApiFault.UnrecognisedError, failure.Fault);
-        Assert.DoesNotContain("Something else", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(ResellerClubOutcome.Refused, result.Outcome);
+        Assert.Equal(RegistrarRefusalReason.Other, result.Refusal);
+        Assert.DoesNotContain(logger.Lines, line => line.Contains("Something else", StringComparison.Ordinal));
     }
 
     /// <summary>A server error without a sentence is an outage.</summary>

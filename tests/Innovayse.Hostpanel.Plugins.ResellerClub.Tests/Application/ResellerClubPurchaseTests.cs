@@ -107,18 +107,19 @@ public sealed class ResellerClubPurchaseTests
     }
 
     /// <summary>
-    /// A balance that is too low is reported by a sentence the plugin does not know, so the registration throws and the
-    /// host retries it later; no order is left behind.
+    /// A balance that is too low is reported as an error reply in a sentence the plugin does not know, so the
+    /// registration is refused with <see cref="RegistrarRefusalReason.Other"/> instead of throwing; no order is left
+    /// behind.
     /// </summary>
     [Fact]
-    public async Task Register_WithTooLittleBalance_Throws()
+    public async Task Register_WithTooLittleBalance_IsRefused()
     {
         Harness.Fake.Balance = 5m;
 
-        var failure = await Assert.ThrowsAsync<ResellerClubApiException>(
-            () => Harness.Plugin.RegisterAsync(RegistrarHarness.Register(), CancellationToken.None));
+        var result = await Harness.Plugin.RegisterAsync(RegistrarHarness.Register(), CancellationToken.None);
 
-        Assert.Equal(ResellerClubApiFault.UnrecognisedError, failure.Fault);
+        Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
+        Assert.Equal(RegistrarRefusalReason.Other, result.Reason);
         Assert.Null(Harness.Fake.Find("new.example.test"));
     }
 
@@ -152,25 +153,27 @@ public sealed class ResellerClubPurchaseTests
     }
 
     /// <summary>
-    /// A sentence that is not a documented one is not a refusal: the plugin does not know what happened and throws.
+    /// An error reply whose sentence is not a documented one is still a refusal, with
+    /// <see cref="RegistrarRefusalReason.Other"/>, and the sentence is not logged.
     /// </summary>
     [Fact]
-    public async Task Register_WithAnUnknownSentence_Throws()
+    public async Task Register_WithAnUnknownSentence_IsRefusedAsOther()
     {
         Harness.Fake.Intercept(
             RegisterPath,
             HttpStatusCode.InternalServerError,
             FakeResellerClub.Failure("Something odd happened"));
 
-        var failure = await Assert.ThrowsAsync<ResellerClubApiException>(
-            () => Harness.Plugin.RegisterAsync(RegistrarHarness.Register(), CancellationToken.None));
+        var result = await Harness.Plugin.RegisterAsync(RegistrarHarness.Register(), CancellationToken.None);
 
-        Assert.Equal(ResellerClubApiFault.UnrecognisedError, failure.Fault);
+        Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
+        Assert.Equal(RegistrarRefusalReason.Other, result.Reason);
+        Assert.DoesNotContain(Harness.Log.Lines, line => line.Contains("Something odd", StringComparison.Ordinal));
     }
 
     /// <summary>
-    /// A sentence that only echoes the caller's own domain name is not read as a refusal, even when the name holds a
-    /// word that names a reason.
+    /// A sentence that only echoes the caller's own domain name is not read for a reason, even when the name holds a
+    /// word that names one: it is refused as <see cref="RegistrarRefusalReason.Other"/>.
     /// </summary>
     [Fact]
     public async Task Register_WhenTheSentenceEchoesTheCallerInput_DoesNotRefuseOnTheEcho()
@@ -180,10 +183,12 @@ public sealed class ResellerClubPurchaseTests
             HttpStatusCode.InternalServerError,
             FakeResellerClub.Failure("Request for insufficient-funds.example.test failed"));
 
-        await Assert.ThrowsAsync<ResellerClubApiException>(
-            () => Harness.Plugin.RegisterAsync(
-                RegistrarHarness.Register("insufficient-funds.example.test"),
-                CancellationToken.None));
+        var result = await Harness.Plugin.RegisterAsync(
+            RegistrarHarness.Register("insufficient-funds.example.test"),
+            CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
+        Assert.Equal(RegistrarRefusalReason.Other, result.Reason);
     }
 
     /// <summary>An address that is not whitelisted is refused with access denied.</summary>
@@ -306,11 +311,11 @@ public sealed class ResellerClubPurchaseTests
     }
 
     /// <summary>
-    /// A rejected code is reported in a sentence the plugin does not know, so the transfer throws, and the code appears
-    /// in no message, no log line and no address.
+    /// A rejected code is reported in a sentence the plugin does not know, so the transfer is refused with
+    /// <see cref="RegistrarRefusalReason.Other"/>, and the code appears in no result, no log line and no address.
     /// </summary>
     [Fact]
-    public async Task Transfer_WithAWrongCode_ThrowsAndTheCodeIsNotReported()
+    public async Task Transfer_WithAWrongCode_IsRefusedAndTheCodeIsNotReported()
     {
         Harness.Fake.AddExternalDomain("moved.example.test", "Sample-Auth-9001");
         var context = new RegistrarTransferContext(
@@ -320,10 +325,11 @@ public sealed class ResellerClubPurchaseTests
             false,
             FakeResellerClub.SampleContact());
 
-        var failure = await Assert.ThrowsAsync<ResellerClubApiException>(
-            () => Harness.Plugin.TransferAsync(context, CancellationToken.None));
+        var result = await Harness.Plugin.TransferAsync(context, CancellationToken.None);
 
-        Assert.DoesNotContain("Wrong-Auth-0000", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
+        Assert.Equal(RegistrarRefusalReason.Other, result.Reason);
+        Assert.DoesNotContain("Wrong-Auth-0000", result.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain(Harness.Log.Lines, line => line.Contains("Wrong-Auth-0000", StringComparison.Ordinal));
         Assert.DoesNotContain(
             Harness.Fake.Requests,
@@ -418,19 +424,20 @@ public sealed class ResellerClubPurchaseTests
             Harness.Fake.Requests.Single(request => request.Path == "domains/renew.json").Field("exp-date"));
     }
 
-    /// <summary>A renewal with too little balance is an unknown sentence: it throws and the expiry stays.</summary>
+    /// <summary>A renewal with too little balance is an unknown sentence: it is refused and the expiry stays.</summary>
     [Fact]
-    public async Task Renew_WithTooLittleBalance_Throws()
+    public async Task Renew_WithTooLittleBalance_IsRefused()
     {
         var domain = Harness.Fake.AddDomain("held.example.test", FakeResellerClub.Now.AddMonths(3));
         var expiry = domain.ExpiresAt;
         Harness.Fake.Balance = 1m;
 
-        await Assert.ThrowsAsync<ResellerClubApiException>(
-            () => Harness.Plugin.RenewAsync(
-                new RegistrarRenewContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), 1, expiry),
-                CancellationToken.None));
+        var result = await Harness.Plugin.RenewAsync(
+            new RegistrarRenewContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), 1, expiry),
+            CancellationToken.None);
 
+        Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
+        Assert.Equal(RegistrarRefusalReason.Other, result.Reason);
         Assert.Equal(expiry, domain.ExpiresAt);
     }
 
@@ -533,11 +540,11 @@ public sealed class ResellerClubPurchaseTests
     }
 
     /// <summary>
-    /// The availability check answers free and taken, and throws for a top level domain the registrar does not sell,
-    /// because the registrar words that in a sentence the plugin does not know.
+    /// The availability check answers free and taken, and refuses a top level domain the registrar does not sell with
+    /// <see cref="RegistrarRefusalReason.Other"/>, because the registrar words that in a sentence the plugin does not know.
     /// </summary>
     [Fact]
-    public async Task CheckAvailability_AnswersFreeAndTaken_AndThrowsForAnUnsupportedTld()
+    public async Task CheckAvailability_AnswersFreeAndTaken_AndRefusesAnUnsupportedTld()
     {
         Harness.Fake.TakenElsewhere.Add("taken.example.test");
         Harness.Fake.UnsupportedTlds.Add("nope");
@@ -552,10 +559,11 @@ public sealed class ResellerClubPurchaseTests
 
         Assert.True(free.Value?.IsAvailable);
         Assert.False(taken.Value?.IsAvailable);
-        await Assert.ThrowsAsync<ResellerClubApiException>(
-            () => Harness.Plugin.CheckAvailabilityAsync(
-                new RegistrarAvailabilityContext(connection, "free.nope"),
-                CancellationToken.None));
+        var unsupported = await Harness.Plugin.CheckAvailabilityAsync(
+            new RegistrarAvailabilityContext(connection, "free.nope"),
+            CancellationToken.None);
+        Assert.Equal(PanelOperationOutcome.Refused, unsupported.Outcome);
+        Assert.Equal(RegistrarRefusalReason.Other, unsupported.Reason);
     }
 
     /// <summary>

@@ -140,38 +140,35 @@ public sealed class ResellerClubApiClientTests
     }
 
     /// <summary>
-    /// A server error that carries a sentence the plugin does not know is an unrecognised error, not an outage, and the
-    /// sentence is not in the message.
+    /// A server error that carries an error reply with a sentence the plugin does not know is a refusal with
+    /// <see cref="RegistrarRefusalReason.Other"/>, not an outage.
     /// </summary>
     [Fact]
-    public async Task Calls_WithAServerErrorAndAnUnknownSentence_ThrowAnUnrecognisedErrorFault()
+    public async Task Calls_WithAServerErrorAndAnUnknownSentence_AreRefusedAsOther()
     {
         var sentence = FakeResellerClub.Failure("Authentication failed for this account");
         var client = ClientAnswering(HttpStatusCode.InternalServerError, sentence);
 
-        var failure = await Assert.ThrowsAsync<ResellerClubApiException>(
-            () => client.CountDomainsAsync(CancellationToken.None));
+        var answer = await client.CountDomainsAsync(CancellationToken.None);
 
-        Assert.Equal(ResellerClubApiFault.UnrecognisedError, failure.Fault);
-        Assert.Equal((int)HttpStatusCode.InternalServerError, failure.HttpStatus);
-        Assert.DoesNotContain("Authentication", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(ResellerClubOutcome.Refused, answer.Outcome);
+        Assert.Equal(RegistrarRefusalReason.Other, answer.Refusal);
     }
 
     /// <summary>
-    /// An error sentence that is not a documented one is not turned into a refusal, even when it names a reason the
-    /// plugin knows: it throws, and the sentence is not in the message.
+    /// An error sentence that is not a documented one is never read for a word, even when it names a reason the plugin
+    /// knows: it is a refusal with <see cref="RegistrarRefusalReason.Other"/>, never a guessed reason.
     /// </summary>
     [Fact]
-    public async Task Calls_WithAnUnknownErrorSentence_ThrowAnUnrecognisedErrorFault()
+    public async Task Calls_WithAnUnknownErrorSentence_AreRefusedAsOtherWithoutGuessingAReason()
     {
         var sentence = FakeResellerClub.Failure("Insufficient funds in your account");
         var client = ClientAnswering(HttpStatusCode.InternalServerError, sentence);
 
-        var failure = await Assert.ThrowsAsync<ResellerClubApiException>(
-            () => client.CountDomainsAsync(CancellationToken.None));
+        var answer = await client.CountDomainsAsync(CancellationToken.None);
 
-        Assert.Equal(ResellerClubApiFault.UnrecognisedError, failure.Fault);
-        Assert.DoesNotContain("funds", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(ResellerClubOutcome.Refused, answer.Outcome);
+        Assert.Equal(RegistrarRefusalReason.Other, answer.Refusal);
     }
 
     /// <summary>

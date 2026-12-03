@@ -172,8 +172,8 @@ public sealed class ResellerClubPurchaseTests
     }
 
     /// <summary>
-    /// A sentence that only echoes the caller's own domain name is not read as a refusal, even when the name holds a
-    /// word that names a reason.
+    /// A sentence that only echoes the caller's own domain name is not read for a reason, even when the name holds a
+    /// word that names one: it is refused as <see cref="RegistrarRefusalReason.Other"/>.
     /// </summary>
     [Fact]
     public async Task Register_WhenTheSentenceEchoesTheCallerInput_DoesNotRefuseOnTheEcho()
@@ -183,10 +183,12 @@ public sealed class ResellerClubPurchaseTests
             HttpStatusCode.InternalServerError,
             FakeResellerClub.Failure("Request for insufficient-funds.example.test failed"));
 
-        await Assert.ThrowsAsync<ResellerClubApiException>(
-            () => Harness.Plugin.RegisterAsync(
-                RegistrarHarness.Register("insufficient-funds.example.test"),
-                CancellationToken.None));
+        var result = await Harness.Plugin.RegisterAsync(
+            RegistrarHarness.Register("insufficient-funds.example.test"),
+            CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
+        Assert.Equal(RegistrarRefusalReason.Other, result.Reason);
     }
 
     /// <summary>An address that is not whitelisted is refused with access denied.</summary>
@@ -422,19 +424,20 @@ public sealed class ResellerClubPurchaseTests
             Harness.Fake.Requests.Single(request => request.Path == "domains/renew.json").Field("exp-date"));
     }
 
-    /// <summary>A renewal with too little balance is an unknown sentence: it throws and the expiry stays.</summary>
+    /// <summary>A renewal with too little balance is an unknown sentence: it is refused and the expiry stays.</summary>
     [Fact]
-    public async Task Renew_WithTooLittleBalance_Throws()
+    public async Task Renew_WithTooLittleBalance_IsRefused()
     {
         var domain = Harness.Fake.AddDomain("held.example.test", FakeResellerClub.Now.AddMonths(3));
         var expiry = domain.ExpiresAt;
         Harness.Fake.Balance = 1m;
 
-        await Assert.ThrowsAsync<ResellerClubApiException>(
-            () => Harness.Plugin.RenewAsync(
-                new RegistrarRenewContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), 1, expiry),
-                CancellationToken.None));
+        var result = await Harness.Plugin.RenewAsync(
+            new RegistrarRenewContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), 1, expiry),
+            CancellationToken.None);
 
+        Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
+        Assert.Equal(RegistrarRefusalReason.Other, result.Reason);
         Assert.Equal(expiry, domain.ExpiresAt);
     }
 

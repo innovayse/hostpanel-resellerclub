@@ -217,20 +217,29 @@ internal sealed class ResellerClubSender
         throw new ResellerClubApiException(call.Path, status, ResellerClubApiFault.ServerError);
     }
 
-    /// <summary>Turns a reported error into a refusal when the plugin knows its sentence.</summary>
+    /// <summary>
+    /// Turns a reported error into a refusal. A reply whose <c>status</c> is <c>ERROR</c> is ResellerClub's documented
+    /// way of saying the call was rejected and nothing was done, so it is always a refusal: a whole sentence the plugin
+    /// knows names its reason, and any other sentence is <see cref="RegistrarRefusalReason.Other"/>. Reading a word out of
+    /// an unknown sentence is never done, because the sentence can echo what the caller sent.
+    /// </summary>
     /// <param name="call">The call that failed.</param>
     /// <param name="reply">The reply that reports the error.</param>
     /// <param name="status">The HTTP status of the answer.</param>
     /// <returns>The refusal.</returns>
-    /// <exception cref="ResellerClubApiException">The sentence is not one the plugin knows.</exception>
     private ResellerClubResult<ResellerClubReply> Refuse(ResellerClubCall call, ResellerClubReply reply, int status)
     {
-        if (ResellerClubRefusals.Classify(reply.ErrorText) is not { } reason)
+        if (ResellerClubRefusals.Classify(reply.ErrorText) is { } reason)
         {
-            throw new ResellerClubApiException(call.Path, status, ResellerClubApiFault.UnrecognisedError);
+            _logger.LogInformation("ResellerClub {Path} was refused ({Reason}).", call.Path, reason);
+            return ResellerClubResult<ResellerClubReply>.Refused(reason);
         }
 
-        _logger.LogInformation("ResellerClub {Path} was refused ({Reason}).", call.Path, reason);
-        return ResellerClubResult<ResellerClubReply>.Refused(reason);
+        _logger.LogWarning(
+            "ResellerClub {Path} was refused with HTTP {Status} for a reason the plugin does not know ({Reason}).",
+            call.Path,
+            status,
+            RegistrarRefusalReason.Other);
+        return ResellerClubResult<ResellerClubReply>.Refused(RegistrarRefusalReason.Other);
     }
 }

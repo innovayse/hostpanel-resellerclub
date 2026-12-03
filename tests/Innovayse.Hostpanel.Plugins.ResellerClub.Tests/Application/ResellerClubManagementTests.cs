@@ -604,10 +604,10 @@ public sealed class ResellerClubManagementTests
             new RegistrarRenewContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), 1, null),
             CancellationToken.None);
         Harness.Fake.Balance = 0m;
-        await Assert.ThrowsAsync<ResellerClubApiException>(
-            () => Harness.Plugin.RenewAsync(
-                new RegistrarRenewContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), 1, null),
-                CancellationToken.None));
+        var refused = await Harness.Plugin.RenewAsync(
+            new RegistrarRenewContext(RegistrarHarness.Connection(), RegistrarHarness.Domain(domain), 1, null),
+            CancellationToken.None);
+        Assert.Equal(RegistrarRefusalReason.Other, refused.Reason);
 
         var secrets = new[]
         {

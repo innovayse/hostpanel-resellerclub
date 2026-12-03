@@ -9,7 +9,7 @@ sell and manage domains through one ResellerClub reseller account. It is an exte
 references only the published `Hostpanel.Sdk` package.
 
 - Plugin id: `resellerclub`, type `Registrar`, manifest version 2, capability `registrarOperations`.
-- SDK: `Hostpanel.Sdk` **3.11.0** (3.6.0 was the first release with the registrar contract; 3.7.0 adds `PluginHttp` and `SecretMask`), pinned in `Directory.Packages.props`. The manifest adds `connectionRole` to the settings. The code reads the role contacts and the extended attributes that SDK 3.11.0 adds to a registration, a transfer and a contact change, and answers an availability reason, so `minHostVersion` is 0.10.0, the first host release that ships `Hostpanel.Sdk` 3.11.0.
+- SDK: `Hostpanel.Sdk` **3.19.0** (3.6.0 was the first release with the registrar contract; 3.7.0 adds `PluginHttp` and `SecretMask`), pinned in `Directory.Packages.props`. The manifest adds `connectionRole` to the settings. The code reads the role contacts and the extended attributes that SDK 3.11.0 adds to a registration, a transfer and a contact change, and answers an availability reason, so `minHostVersion` is 0.12.0, the first host release that ships `Hostpanel.Sdk` 3.19.0.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
@@ -98,8 +98,9 @@ handles both possibilities and does not claim to know which one the vendor does:
     an error but as an order that "will remain pending" (with the pay-invoice option), so there is nothing to map for it.
     `RegistrarRefusalReason.TldNotSupported`, `InsufficientFunds` and `EppCodeInvalid` exist in the SDK, so once the exact
     whole sentences are confirmed on a test account, adding each to `ResellerClubRefusals` with its test is all it takes.
-    Until then they throw `UnrecognisedError` (see "Failure rules"), because matching a guessed or partial sentence could
-    misread an echo of what the caller sent as a refusal.
+    Until then they are answered as a refusal with `RegistrarRefusalReason.Other` (see "Failure rules"): the operation
+    returns a result and does not throw, and no reason is read out of a guessed or partial sentence, because that could
+    misread an echo of what the caller sent.
   - SDK 3.11.0 interfaces left out until their answers are confirmed: child nameservers (the order's current list of child nameservers cannot be read, so a repeat could not be told from a new request), domain restore (a restore is charged, takes days at the vendor and shows no documented in progress state, so a repeat could be charged twice), the domain list (the member names of the expiry and the status in a search row are not confirmed), name suggestions and the balance read (the documented balance call is for a sub reseller, not for the account itself). DNSSEC and CAA records are not offered because no call is documented.
   - The license stays as the owner set it.
 - The plugin does no money arithmetic: prices and balances are the registrar's.
@@ -112,16 +113,16 @@ handles both possibilities and does not claim to know which one the vendor does:
   [access and authentication page](https://manage.resellerclub.com/kb/answer/753)), ignoring case and a final full stop. The
   sentences live in `Infrastructure/ResellerClubRefusals.cs`.
 - The same page says that an error comes as **HTTP 500 with a message**. The body of a 5xx answer is therefore read (within
-  the byte limit below) and its sentence classified like any other: a known sentence is a refusal whatever the HTTP status, and
-  anything else throws. A 5xx without a usable sentence is an outage (`ServerError`); a 5xx or a 200 with a sentence the plugin
-  does not know is `UnrecognisedError`.
+  the byte limit below) and its sentence classified like any other, whatever the HTTP status. An error reply is the vendor's
+  documented statement that the call was rejected and nothing was done, so it is always a refusal: a known sentence names its
+  reason, and any other sentence is `RegistrarRefusalReason.Other` (logged as a warning without the sentence). A 5xx without
+  an error reply is an outage (`ServerError`).
 - Everything else that leaves the outcome unknown throws a `ResellerClubApiException` that carries a typed
   `ResellerClubApiFault` (never the registrar's text, and never an inner exception): `RateLimited` (HTTP 429), `ServerError`,
-  `UnrecognisedError`, `NotJson`, `UnexpectedStatus`, `TooLarge`, `Timeout`, `Transport`, `ForeignHost`, and the faults of an
-  answer that lacks what the plugin needs (`MissingId`, `StateNotReported`, `RenewalNotVisible` and so on). That includes a
-  balance that is too low, a wrong authorization code and a top level domain the registrar does not sell: until the sandbox
-  confirms their wording, the host retries instead of being told a reason the plugin guessed. The host retries, which is safe
-  because every operation is idempotent.
+  `NotJson`, `UnexpectedStatus`, `TooLarge`, `Timeout`, `Transport`, `ForeignHost`, and the faults of an
+  answer that lacks what the plugin needs (`MissingId`, `StateNotReported`, `RenewalNotVisible` and so on). The host retries,
+  which is safe because every operation is idempotent. A balance that is too low, a wrong authorization code and a top level
+  domain the registrar does not sell are not in this list: they come as error replies and are refusals with `Other`.
 - **Size.** Only the headers are awaited first. An answer that declares more than 16 MiB (`ResellerClubSender.MaxBodyBytes`,
   far above the cost price list) is refused before its body is read, and a body of unknown length is cut off when the bytes
   that arrive pass the limit: `TooLarge`.
@@ -149,7 +150,7 @@ ResellerClub only accepts calls from addresses on the API IP whitelist of the re
 that runs Hostpanel, or every call is refused.
 
 The host builds the `RegistrarConnection` from the saved settings by the `connectionRole` each setting declares in
-`plugin.json` (SDK 3.11.0): `reseller_id` is the `accountName`, `api_key` the `apiKey`, `api_url` the `apiUrl` and
+`plugin.json` (SDK 3.19.0): `reseller_id` is the `accountName`, `api_key` the `apiKey`, `api_url` the `apiUrl` and
 `test_mode` the `testMode`. The plugin only reads the connection.
 
 ## Install

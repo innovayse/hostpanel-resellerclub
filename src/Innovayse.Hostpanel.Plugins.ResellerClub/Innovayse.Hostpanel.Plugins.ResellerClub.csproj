@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>Innovayse.Hostpanel.Plugins.ResellerClub</AssemblyName>
     <RootNamespace>Innovayse.Hostpanel.Plugins.ResellerClub</RootNamespace>
-    <Version>1.3.2</Version>
+    <Version>1.4.0</Version>
     <Description>ResellerClub registrar plugin for Hostpanel: availability, registration, transfer, renewal, nameservers, contacts, DNS records and domain switches.</Description>
   </PropertyGroup>
 

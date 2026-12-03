@@ -193,12 +193,13 @@ public sealed class PluginManifestTests
 
     /// <summary>
     /// The plugin reads the role contacts, the extended attributes and answers the availability reason, which only a
-    /// host built on SDK 3.11.0 sends or reads, so the manifest asks for at least that host release.
+    /// host built on SDK 3.11.0 or newer sends or reads. The plugin is built on SDK 3.19.0, so the manifest asks for host 0.12.0, the first release that ships it.
     /// </summary>
     [Fact]
     public void Manifest_RequiresTheHostReleaseThatSendsRoleContacts()
     {
-        Assert.Equal("0.10.0", Load().MinHostVersion);
+        Assert.Equal("0.12.0", Load().MinHostVersion);
+        Assert.Equal("3.19.0", Load().SdkPackageVersion);
     }
 
 }

@@ -12,11 +12,7 @@ public enum ResellerClubApiFault
     /// <summary>The body is not JSON.</summary>
     NotJson = 2,
 
-    /// <summary>
-    /// The API reported an error in a sentence that is not one of the few the plugin knows by heart, so what happened
-    /// is not known.
-    /// </summary>
-    UnrecognisedError = 3,
+    // 3 was UnrecognisedError: an error reply is now always a refusal, so the value is not reused.
 
     /// <summary>A search or a count answer holds no number of rows.</summary>
     MissingCount = 4,

@@ -4,9 +4,13 @@ All notable changes to this plugin are documented in this file.
 
 ## [Unreleased]
 
+## [1.4.0]
+
 ### Changed
 
+- Built on `Hostpanel.Sdk` 3.19.0; `minHostVersion` is 0.12.0, the first host release that ships it.
 - Reads (searches, details, availability, default nameservers, pricing) are now sent as `GET` with the credentials and fields in the query string, as ResellerClub's documented HTTP API requires; changes stay `POST` with a form body. The address of a read is never logged, shown in an exception or put in a result. The README release gate for reads sent as `POST` is closed.
+- An error reply (`status` `ERROR`) whose sentence is not one the plugin knows is now a refusal with `RegistrarRefusalReason.Other` instead of a `ResellerClubApiException`, so an unsupported top level domain, a too low balance and a wrong authorization code return a result instead of throwing and being retried for ever. The sentence is still never read for a word, logged or passed on. `ResellerClubApiFault.UnrecognisedError` is removed (hostpanel#859).
 
 ## [1.3.2]
 
